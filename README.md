@@ -28,7 +28,7 @@ With an AI, open this folder and say: *"Read AGENTS.md, then port the next plugi
 
 ## Use
 
-Install Sunbird and start Discord with it once. Then download `Legalcord Installer.exe` from the
+Install Sunbird and start Discord with it once. Then download `Legalcord.Installer.exe` from the
 [latest release](https://github.com/conciers/legalcord-phoenix/releases/latest) and open it:
 
 | Button             | What it does                                                         |
