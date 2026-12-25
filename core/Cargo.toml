@@ -1,0 +1,15 @@
+[package]
+name    = "command-core"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+image                 = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+unicode-normalization = "0.1"
+ab_glyph              = "0.2"
+aes-gcm               = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+epaint_default_fonts  = "0.31"
+pbkdf2                = { version = "0.12", default-features = false, features = ["hmac"] }
+sha2                  = { version = "0.10", default-features = false }

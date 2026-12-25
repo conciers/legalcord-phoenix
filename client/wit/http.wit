@@ -1,0 +1,41 @@
+package sunbird:plugin@0.1.0;
+
+/// Needs the `http` grant.
+interface http {
+   use ui.{ui-error};
+
+   /// Keeps this grant in the component's imports when it only rewrites links or image URLs.
+   require-grant: func();
+
+   enum method { get, head, post, put, patch, delete }
+
+   record request {
+      method: method,
+      url: string,
+      headers: list<tuple<string, string>>,
+      body: option<list<u8>>,
+   }
+
+   record response {
+      status: u16,
+      headers: list<tuple<string, string>>,
+      body: list<u8>,
+   }
+
+   variant fetch-error {
+      bad-url,
+      timeout,
+      too-large,
+      network(string),
+   }
+
+   fetch: async func(request: request) -> result<response, fetch-error>;
+
+   /// Like fetch, but every redirect must go to HTTPS on the default port at
+   /// one of these exact DNS names. An empty list refuses all redirects.
+   /// Fails before sending where the platform cannot disable automatic redirects.
+   fetch-with-redirects: async func(request: request, hosts: list<string>) -> result<response, fetch-error>;
+
+   /// Opens a web link in the system browser and retains the HTTP grant for link-only plugins.
+   open-url: func(url: string) -> result<_, ui-error>;
+}

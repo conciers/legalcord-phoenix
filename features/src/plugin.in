@@ -1,0 +1,151 @@
+struct Port;
+
+#[sunbird_sdk::plugin(
+    grants: [gateway, rewrite, discord_read, discord_write, {web}files, messages, gateway_send],
+    description: "{about}",
+    version: "0.2.0",
+    author: "phoenix-commands",
+    platform: ["windows", "linux", "macos"],
+    min_sunbird: "2026.12.19.2012",
+    enabled: false,
+)]
+impl Plugin for Port {
+    async fn init() -> Result<(), String> {
+        page();
+        state::load_settings();
+        wake().await;
+        later(Job::Ready);
+        Ok(())
+    }
+
+    async fn deferred(_tag: u32, id: u64) {
+        let Some(job) = with(|state| state.jobs.remove(&id)) else { return };
+        run(job).await;
+    }
+
+    //@ pressed
+    async fn ui_event(tag: u32, event: exports::sunbird::plugin::ui_handler::Event, _place: Place) {
+        use exports::sunbird::plugin::ui_handler::Event;
+        let typed = match event {
+            Event::Dismissed => return if tag == pages::TAGS { pages::close() },
+            Event::Submit(text) => Some(text),
+            Event::Press | Event::Toggled(_) => None,
+            _ if tag < pages::TAGS => None,
+            _ => return,
+        };
+        pressed(tag, typed).await;
+    }
+
+    //@ options
+    async fn setting_changed(key: String, _value: Setting) {
+        changed(key).await;
+    }
+
+    //@ tab
+    async fn setting_pressed(key: String) {
+        if key == tabs::ASK {
+            tabs::draw().await;
+        }
+    }
+
+    //@ gateway
+    async fn gateway_event(_tag: u32, payload: &Payload) {
+        live::event(payload).await;
+    }
+
+    //@ rewrite
+    fn rewrite(_tag: u32, payload: &Payload) -> exports::sunbird::plugin::rewrite_handler::Verdict {
+        use exports::sunbird::plugin::rewrite_handler::Verdict as To;
+        if matches!(live::rewrite(payload), Verdict::Drop) { To::Drop } else { To::Keep }
+    }
+
+    //@ gateway_send
+    fn gateway_send(_tag: u32, op: u32, d: String) -> exports::sunbird::plugin::gateway_send_handler::Verdict {
+        use exports::sunbird::plugin::gateway_send_handler::Verdict as To;
+        match if op == 4 { calls::seem(&d) } else { live::presence(&d) } {
+            Verdict::Keep => To::Keep,
+            Verdict::Drop => To::Drop,
+            Verdict::Replace(text) => To::Replace(text),
+        }
+    }
+
+    //@ send
+    fn send(_tag: u32, text: String, place: Place) -> exports::sunbird::plugin::messages_handler::Verdict {
+        use exports::sunbird::plugin::messages_handler::Verdict as To;
+        match send::send(&text, place) {
+            Verdict::Keep => To::Keep,
+            Verdict::Drop => To::Drop,
+            Verdict::Replace(text) => To::Replace(text),
+        }
+    }
+
+    //@ sticker
+    fn sticker_picked(_tag: u32, sticker: u64, _place: Place) -> bool {
+        with(|state| state.sticker = Some(sticker));
+        ui::toast("The sticker goes out with your next message");
+        true
+    }
+
+    //@ requests
+    fn discord_request(_tag: u32, request: Request, body: &Body) -> exports::sunbird::plugin::discord_write_handler::RequestVerdict {
+        use exports::sunbird::plugin::discord_write_handler::RequestVerdict as To;
+        match send::request(request.method, &request.path, body) {
+            Verdict::Keep => To::Keep,
+            Verdict::Drop => To::Drop,
+            Verdict::Replace(text) => To::Replace(text),
+        }
+    }
+
+    //@ answers
+    async fn discord_response(tag: u32, request: Request, status: u16, body: &Body) {
+        if !(200..300).contains(&status) {
+            return;
+        }
+        if tag == LEAVING {
+            menus::left(request.method, &request.path);
+        } else if let Some(json) = body.json() {
+            marks::profile(&json);
+        }
+    }
+
+    //@ history
+    async fn discord_rewrite_response(_tag: u32, _request: Request, status: u16, body: &Body) -> Option<Response> {
+        #[cfg(plugin = "BadgeSelector")]
+        return apps::wear(status, body);
+        #[cfg(not(plugin = "BadgeSelector"))]
+        live::history(status, &body.messages())
+    }
+
+    //@ render
+    fn render(tag: u32, id: u64) -> Option<Rendered> {
+        marks::render(tag, id)
+    }
+
+    //@ message
+    fn action_visible(_tag: u32, message: &Message) -> bool {
+        menus::shows(state::ONLY, message)
+    }
+
+    async fn message_action(_tag: u32, child: Option<u32>, message: &Message) {
+        said(menus::message(state::ONLY, child, message).await);
+    }
+
+    //@ menu
+    fn menu_action_visible(_tag: u32, target: MenuTarget, id: u64) -> bool {
+        menus::menu_shows(state::ONLY, target, id)
+    }
+
+    async fn menu_action(_tag: u32, child: Option<u32>, target: MenuTarget, id: u64) {
+        said(menus::menu(state::ONLY, child, target, id).await);
+    }
+
+    //@ command
+    async fn invoked(tag: u32, invocation: Invocation, place: Place) -> Outcome {
+        match command(tag, &invocation, place).await {
+            Ok(Some(reply)) => Outcome::Reply(reply),
+            Ok(None) => Outcome::None,
+            Err(why) => Outcome::Reply(why),
+        }
+    }
+    //@
+}

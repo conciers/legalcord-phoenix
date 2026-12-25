@@ -1,0 +1,27 @@
+[workspace]
+members  = ["core", "features", "injector", "pack", "plugin"]
+exclude  = ["harness"]
+resolver = "3"
+
+[profile.release]
+codegen-units = 1
+lto           = true
+opt-level     = "s"
+panic         = "abort"
+strip         = true
+
+# The window's libraries take far too long to build for size.
+[profile.window.build-override]
+opt-level = 3
+
+[profile.window]
+inherits      = "release"
+codegen-units = 16
+lto           = false
+opt-level     = 2
+
+# Pictures and key stretching are too slow without it.
+[profile.dev.package."*"]
+opt-level = 2
+[profile.dev.package.command-core]
+opt-level = 1

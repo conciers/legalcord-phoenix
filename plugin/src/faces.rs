@@ -1,0 +1,28 @@
+//! Commands that add a face to the end of a message.
+
+pub const FACES: &[(&str, &str)] = &[
+    ("anger", "(╬ Ò﹏Ó)"),
+    ("angry", "(•̀⤙•́ )"),
+    ("blush", "(⁄ ⁄>⁄ ▽ ⁄<⁄ ⁄)"),
+    ("comfy", "(￣ω￣)旦~"),
+    ("confused", "(・・ ) ?"),
+    ("crying", "(ಥ﹏ಥ)"),
+    ("dissatisfaction", "(￣︿￣)"),
+    ("ending1", "~(˘▾˘~)"),
+    ("give", "(っ'-')っ ♢"),
+    ("giving", "(づ ᴗ ω ᴗ)づ ✿"),
+    ("happy", "(＾▽＾)"),
+    ("joy", "ヽ(>∀<)ノ"),
+    ("laughing", "(≧∇≦)/ haha"),
+    ("lenny", "( ͡° ͜ʖ ͡°)"),
+    ("loveee", "(♡ω♡ ) ~♪"),
+    ("lovegive", "(っ◔◡◔)っ ♥"),
+    ("lovegiving", "(ノ´ з `)ノ ♡"),
+    ("lovehappy", "(´• ω •`) ♡"),
+    ("music", "ヾ(´〇`)ﾉ♪♪♪"),
+    ("peace", "(￣▽￣)v"),
+    ("sleeping", "(－ω－) zzZ"),
+    ("smug", "(￢‿￢ )"),
+    ("stars", "(☆ω☆) ✧"),
+    ("uwu", "(⁄˘⁄ ⁄ ω⁄ ⁄ ˘⁄)"),
+];

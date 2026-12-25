@@ -1,0 +1,21 @@
+[package]
+name    = "harness"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[profile.dev]
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[dependencies]
+regex      = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio      = { version = "1", features = ["rt", "time", "macros"] }
+wasmtime   = { version = "51", default-features = false, features = ["async", "component-model", "component-model-async", "cranelift", "runtime", "std"] }
+

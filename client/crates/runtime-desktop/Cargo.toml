@@ -1,0 +1,46 @@
+[package]
+name              = "phoenix-runtime-desktop"
+description       = "phoenix on Desktop Phoenix: GPUI settings and accessories, the HTTP transport hooks and the tray"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+base64             = { workspace = true }
+crc32fast          = { workspace = true }
+log                = { workspace = true }
+phoenix-hook       = { workspace = true }
+phoenix-runtime    = { features = [ "sqlite" ], workspace = true }
+phoenix-sigs       = { workspace = true }
+phoenix-themes     = { workspace = true }
+phoenix-ui-desktop = { workspace = true }
+rquickjs           = { workspace = true }
+serde              = { workspace = true }
+serde_json         = { workspace = true }
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+brotli-decompressor = "5"
+sha2                = { default-features = false, version = "0.11" }
+tar                 = { default-features = false, version = "0.4" }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Devices_Properties",
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_KernelStreaming",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints]
+workspace = true
