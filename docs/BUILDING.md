@@ -27,7 +27,7 @@ and unpack it so that you have:
 dist/phoenix.dll       the built client
 dist/source.tar.gz     its source, which the licence says must go along with it
 dist/plugins/*.wasm    every plugin, built
-dist/sunbird/*.wasm    58 of Sunbird's own plugins, set to start off
+dist/sunbird/*.wasm    60 of Sunbird's own plugins, set to start off
 ```
 
 `dist/` isn't in git, since these are large and get built.
@@ -61,7 +61,8 @@ On a computer with 8 GB of memory, don't run two builds at once.
 2. Open `dist/Legalcord Installer.exe` and press Install. It restarts Discord, which ends a call.
 3. In Discord: Settings, Plugins under Legalcord Settings, and turn your plugin on.
 
-Sunbird must be installed and have started Discord once, since its launcher does the injecting.
+Sunbird isn't needed: `legalcord.exe`, built by `bash scripts/client.sh launcher`, does the injecting and
+is packed into the installer. Build it once before the installer.
 
 ## Why there are helper tools
 
@@ -85,4 +86,4 @@ Sunbird must be installed and have started Discord once, since its launcher does
 1. Change `client/CHANGES-LEGALCORD.md` if you changed the client.
 2. Run the tests, build the installer, and commit.
 3. Make a GitHub release with `dist/Legalcord Installer.exe`, and `legalcord-dist.zip` holding
-   `phoenix.dll`, `source.tar.gz`, `plugins/` and `sunbird/`.
+   `phoenix.dll`, `legalcord.exe`, `source.tar.gz`, `plugins/` and `sunbird/`.

@@ -180,6 +180,41 @@ pub fn folder_guilds(settings: &[u8], name: &str) -> Vec<u64> {
         .collect()
 }
 
+/// The servers and channels opened most, with how often, from the frecency settings.
+pub fn frequent(settings: &[u8]) -> Vec<(u64, u64)> {
+    let Some(entries) = inner(settings, 12).and_then(fields) else { return vec![] };
+    let mut found: Vec<(u64, u64)> = entries.into_iter().filter_map(|(_, entry)| {
+        let Field::Bytes(entry) = entry else { return None };
+        let (mut id, mut uses) = (None, 0);
+        for (at, field) in fields(entry)? {
+            match field {
+                Field::Fixed(bytes) if at == 1 => id = Some(u64::from_le_bytes(bytes.try_into().ok()?)),
+                Field::Bytes(item) if at == 2 => {
+                    uses = fields(item)?.into_iter().find_map(|(at, field)| if let (1, Field::Number(uses)) = (at, field) { Some(uses) } else { None }).unwrap_or(0);
+                }
+                _ => {}
+            }
+        }
+        Some((id?, uses))
+    }).collect();
+    found.sort_by_key(|(_, uses)| std::cmp::Reverse(*uses));
+    found
+}
+
+/// Your favorite emojis in order: a custom one's id, else the name.
+pub fn favorites(settings: &[u8]) -> Vec<String> {
+    let all = inner(settings, 5).and_then(fields).unwrap_or_default();
+    all.into_iter().filter_map(|(at, field)| if let (1, Field::Bytes(name)) = (at, field) { String::from_utf8(name.to_vec()).ok() } else { None }).collect()
+}
+
+/// Frecency settings that hold nothing but these favorites. Discord leaves the parts not in it alone.
+pub fn only_favorites(emojis: &[String]) -> Vec<u8> {
+    let (mut list, mut out) = (Vec::new(), Vec::new());
+    emojis.iter().for_each(|emoji| put(&mut list, 1, emoji.as_bytes()));
+    put(&mut out, 5, &list);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,5 +277,21 @@ mod tests {
         broken.pop();
         assert_eq!(with_status(&broken, "dnd"), None);
         assert_eq!(folders(&sample()), [(200, "Games".to_owned())]);
+    }
+
+    #[test]
+    fn frecency() {
+        let emojis = ["123".to_owned(), "thumbsup".to_owned()];
+        let mut all = super::only_favorites(&emojis);
+        assert_eq!(super::favorites(&all), emojis);
+        let mut entries = Vec::new();
+        for (id, uses) in [(7u64, 2u8), (9, 5)] {
+            let mut entry = vec![1 << 3 | 1];
+            entry.extend(id.to_le_bytes());
+            super::put(&mut entry, 2, &[1 << 3, uses]);
+            super::put(&mut entries, 1, &entry);
+        }
+        super::put(&mut all, 12, &entries);
+        assert_eq!(super::frequent(&all), [(9, 5), (7, 2)]);
     }
 }

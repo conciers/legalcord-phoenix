@@ -39,6 +39,21 @@ use super::{
 
 pub(super) const SERVER_INVITE: &str = "https://discord.gg/HuJbSbZctZ";
 
+/// The chat box switch, where this Discord supports it.
+pub(super) fn chat_card(b: &Builder) -> Option<RawDiv> {
+   crate::composer::room::supported().then(|| {
+      let card = b.card(12.0, 16.0, 8.0, 0.20);
+      let switch = b.switch_row(
+         "sunbird-wide-composer",
+         "Expand long drafts",
+         Some("Use the full width below plugin buttons when your message wraps."),
+         crate::config::load().wide_composer,
+         Action::SetWideComposer,
+      );
+      b.push_div(card, switch)
+   })
+}
+
 /// Discord's staff switches, Sunbird's developer mode, and the runtime
 /// controls.
 pub(super) fn developer_card(b: &Builder) -> RawDiv {
@@ -181,6 +196,50 @@ pub(super) fn startup_card(b: &Builder) -> RawDiv {
       );
    }
    start_card
+}
+
+/// The app icon: what is on, and the buttons that change it.
+pub(super) fn appearance_card(b: &Builder) -> RawDiv {
+   use crate::config::AppIcon;
+
+   let icon = crate::config::load().icon;
+   let mut card = b.card(12.0, 16.0, 8.0, 0.20);
+   card = b.push_div(
+      card,
+      b.text_block("App Icon", &crate::app_icon::description()),
+   );
+   let mut buttons = b.h_row(8.0, false);
+   buttons = b.push_button(
+      buttons,
+      "sunbird-icon-choose",
+      "Choose Image",
+      BtnVariant::Secondary,
+      BtnSize::Medium,
+      Action::ChooseAppIcon,
+   );
+   // Only the Dock's default is Sunbird's mark, so only there is Discord's a
+   // choice of its own.
+   if cfg!(target_os = "macos") && icon != AppIcon::Discord {
+      buttons = b.push_button(
+         buttons,
+         "sunbird-icon-discord",
+         "Use Discord's",
+         BtnVariant::Secondary,
+         BtnSize::Medium,
+         Action::ResetAppIcon(AppIcon::Discord),
+      );
+   }
+   if icon != AppIcon::Default {
+      buttons = b.push_button(
+         buttons,
+         "sunbird-icon-reset",
+         "Reset",
+         BtnVariant::Secondary,
+         BtnSize::Medium,
+         Action::ResetAppIcon(AppIcon::Default),
+      );
+   }
+   b.push_div(card, buttons)
 }
 
 /// Illegalcord's updater page, then Discord's own update.

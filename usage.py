@@ -40,6 +40,11 @@ SPECIAL = {
     "ExitSounds": "Press Ctrl+Shift+E to leave the call with your sound.",
     "ServerSearch": "Press Ctrl+Shift+S to search your servers.",
     "CommandPalette": "Press Ctrl+Shift+P to open it.",
+    "SidebarChat": "Type at the bottom of the window and press Enter to send.",
+    "BetterActivities": "The icons are beside names.",
+    "MessageFetchTimer": "The time is at the top right, over the chat.",
+    "SoundPad": "Install a virtual audio cable, write part of its name in the options, and choose the cable as microphone in Discord's voice settings.",
+    "DiscordLock": "Set a password in the options first. If you forget it, end Discord in the Task Manager and turn the plugin off in its settings file.",
     "Husk": "Point at a message and press “React” in the bar that shows on it.",
     "ChannelTabs": "The tabs are buttons above the chat.",
     "MusicControls": "Its buttons are in the panel above your name, at the bottom left.",
@@ -157,7 +162,8 @@ OWN = {
 
 
 def key(name):
-    return "".join(c for c in name.lower() if c.isalnum() and c.isascii())
+    key = "".join(c for c in name.lower() if c.isalnum() and c.isascii())
+    return {"hidemoderatortwofactor": "1fa"}.get(key, key)
 
 
 for name, text in {

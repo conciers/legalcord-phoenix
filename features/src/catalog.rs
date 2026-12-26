@@ -328,6 +328,48 @@ features! {
         NoRPC "Keeps every game and app off your status. Your custom status and Spotify stay" []
         GpuBinder "Has Windows run Discord on the graphics card you choose, from the next start. Needs Legalcord" [pick("card", "Graphics card", &[("default", "Let Windows decide"), ("high", "The fast one"), ("saving", "The power-saving one")])]
         ClientIcon "Gives Discord's window your own icon. Needs Legalcord" [text("file", "Path to an .ico file on this computer", "")]
+        CleanChannelName "Takes emojis and decoration out of channel names. A channel's menu keeps its original name. Only you see it" [text("ignored", "Channels to leave alone, by id", ""), switch("real", "Show everything as it really is. Turn this on, open your servers once, then turn the plugin off", false)]
+        ShowResourceChannels "Shows the channels a server hides behind its resources page in the channel list" [switch("real", "Show everything as it really is. Turn this on, open your servers once, then turn the plugin off", false)]
+        OverrideForumDefaults "Opens every forum with the layout and order you choose. You can still change it for one forum" [
+            pick("layout", "Layout", &[("1", "List"), ("2", "Gallery")]), pick("sort", "Sort by", &[("0", "Recently active"), ("1", "Date posted")]), switch("real", "Show everything as it really is. Turn this on, open your servers once, then turn the plugin off", false)]
+        NoPushToTalk "Lets you talk by voice activity in channels that ask for push to talk" [switch("real", "Show everything as it really is. Turn this on, open your servers once, then turn the plugin off", false)]
+        HideModeratorTwoFactor "1FA: hides the warning that moderators need two-factor authentication. The server still asks for it" [switch("real", "Show everything as it really is. Turn this on, open your servers once, then turn the plugin off", false)]
+        ServerBadges "Gives servers you own a verified or partnered badge that only you see, from the server's menu" []
+        HideServers "Hides a server from your list, from its menu. /hidden-servers shows them. You get nothing from it while it is hidden, and stay in it" []
+        NoNitroUpsell "Discord takes you for a Nitro member, so it stops offering Nitro. It gives you nothing that Discord's servers check" []
+        ShowSongName "Shows the song's name in place of the artist for people listening to Spotify" []
+        DisableCameras "Shows nobody's camera in calls unless you ask for it" [switch("show", "Show cameras for now, from the next time someone turns theirs on", false)]
+        ImageLink "Keeps the link of a picture visible when it is the whole message" []
+        FixImagesQuality "Loads pictures in chat from the original file. Uses more data and can lag" []
+        BetterActivities "Icons in the member list for everything someone is doing: games, music, videos, streams" []
+        BetterForwards "Forwards a message as a copy, also where Discord doesn't let you, from its menu" [pick("preface", "Before each line", &[(">", ">"), ("-#", "-#")])]
+        PartyMode "Confetti over the message box for every key you press. Without the original's shaking. Needs Legalcord" [pick("intensity", "How much", &[("1", "Normal"), ("2", "Better"), ("3", "Project X")])]
+        Equissant "A little voice says croissant every so many clicks. Needs Legalcord" [number("amount", "Clicks until it speaks", 10.0)]
+        SecretRingToneEnabler "Calls always ring with the tone Discord plays once in a thousand calls. Needs Legalcord" []
+        LimitlessScreenshare "Lets you pick every resolution and frame rate Discord's own list has when you share your screen. No slider for others. Discord may still lower it" []
+        MicLoopbackTester "You hear your own microphone for as long as this is on. Use headphones. Needs Legalcord" [number("volume", "Volume in percent", 100.0)]
+        SoundPad "/soundpad plays your WAV files into a call, mixed with your microphone. Needs Legalcord and a virtual audio cable like VB-CABLE, which you choose as Discord's microphone" [
+            text("device", "Part of the cable's name in Windows, like CABLE Input", ""), lines("sounds", "Your WAV files, one path per line", ""), number("volume", "Volume of the sounds in percent", 80.0),
+            number("microphone", "Volume of your microphone in the cable in percent, 0 to leave it out", 100.0), switch("monitor", "Play them for you as well", true)]
+        DiscordLock "Covers Discord until your password is typed: when it starts, after a while without you, with /lock, and in places you choose. Keeps people at your computer from reading along, and doesn't protect your files. Needs Legalcord" [
+            secret("password", "Password. Nothing locks while this is empty"), text("hint", "Hint on the lock", ""), number("minutes", "Minutes without you until it locks, 0 for never", 5.0),
+            text("guilds", "Servers to lock, by id", ""), text("channels", "Channels to lock, by id", ""), text("users", "People whose chat to lock, by id", "")]
+        PictureInPicture "Plays a message's video in a small window on top of everything, from its menu. Needs mpv and Legalcord" []
+        Dragify "Puts a person, channel or server invite into the message box, from its menu" [number("hours", "Hours an invite lasts, 0 for ever", 24.0)]
+        BetterRoleDot "Copies the color of someone's highest role from their menu" []
+        USRBG "Shows someone's banner from USRBG, from their menu" []
+        SidebarChat "Opens a channel or chat in a small window over Discord, from its menu. New messages come in and Enter sends" []
+        IllegalcordDynamicIsland "A small window with your call, your last ping, and buttons for the call and music. /island brings it back. Needs Legalcord for the music" [
+            switch("voice", "Call buttons", true), switch("music", "Music buttons", true), switch("messages", "Show the last ping", true)]
+        DraftNavigator "/drafts lists what you typed and didn't send, and opens its channel" []
+        FrequentQuickSwitcher "/frequent lists the channels you use most" []
+        DragFavoriteEmotes "/favorite-emojis changes the order of your favorite emojis" []
+        IconViewer "/icons shows Discord's own icons and copies their names" []
+        MessageFetchTimer "Shows over the chat how long its messages took to load" [switch("ms", "Always in milliseconds", true)]
+        LoadingQuotes "Shows one of Vencord's quotes, or yours, when Discord starts" [switch("preset", "Vencord's quotes", true), lines("quotes", "Your own, one per line", "")]
+        IllegalcordEasterEgg "Shows one of Illegalcord's jokes when Discord starts" [switch("preset", "Illegalcord's jokes", true), lines("quotes", "Your own, one per line", "")]
+        IllegalcordTutorial "A short tour of Legalcord, once when you turn it on and with /tutorial" []
+        SekaiStickers "/sekai draws a Project Sekai character with your words and sends it. /sekai-characters shows all 359" []
         DiscordCleaner "/clean-logs deletes Discord's log files older than a day. Needs Legalcord" [switch("start", "Also each time Discord starts", false)]
     }
 }

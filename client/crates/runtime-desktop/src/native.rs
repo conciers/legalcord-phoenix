@@ -25,8 +25,10 @@ use phoenix_runtime::{
 
 mod activity;
 mod apps;
+mod lock;
 mod overlay;
 mod sound;
+mod wave;
 pub mod windows;
 
 /// What a plugin keeps on until it lets go.
@@ -43,6 +45,14 @@ enum Hold {
    Snow(u32),
    Buddy(overlay::Animal),
    Activity(activity::Shown),
+   /// Confetti for each key, more of it up to 3.
+   Party(u8),
+   /// A sound every so many clicks.
+   Clicks(u32),
+   /// The ringtone Discord plays once in a thousand calls.
+   Ringtone,
+   Microphone(wave::Way),
+   Lock(lock::Lock),
    /// The windows' icon, from this file.
    Icon(String),
 }
@@ -54,7 +64,12 @@ enum Once {
    Play(sound::Sound, u8),
    Open(String),
    /// A video of Discord's in mpv.
-   Mpv(String),
+   Mpv(String, bool),
+   /// A sound file of this computer.
+   File(String, wave::Way),
+   /// Ends those sounds.
+   Quiet,
+   LockNow,
    /// A search page in a browser's private window.
    Private(apps::Private),
    /// A notification in XSOverlay.
@@ -98,7 +113,19 @@ fn parse(name: &str) -> Option<Ask> {
       },
       "open" => Ask::Once(Once::Open(opens(rest).then(|| rest.to_owned())?)),
       "activity" => Ask::Hold(Hold::Activity(activity::Shown::parse(rest)?)),
-      "mpv" => Ask::Once(Once::Mpv(apps::media(rest)?)),
+      "mpv" => Ask::Once(Once::Mpv(apps::media(rest)?, false)),
+      "pip" => Ask::Once(Once::Mpv(apps::media(rest)?, true)),
+      "party" => Ask::Hold(Hold::Party(rest.parse::<u8>().ok()?.clamp(1, 3))),
+      "clicks" => Ask::Hold(Hold::Clicks(rest.parse::<u32>().ok()?.clamp(1, 10_000))),
+      "ringtone" => Ask::Hold(Hold::Ringtone),
+      "microphone" => Ask::Hold(Hold::Microphone(way(rest)?.0)),
+      "sound-file" => {
+         let (way, path) = way(rest)?;
+         Ask::Once(Once::File(own(path, ".wav")?, way))
+      },
+      "quiet" => Ask::Once(Once::Quiet),
+      "lock" => Ask::Hold(Hold::Lock(lock::Lock::parse(rest)?)),
+      "lock-now" => Ask::Once(Once::LockNow),
       "private" => Ask::Once(Once::Private(apps::Private::named(rest)?)),
       "icon" => Ask::Hold(Hold::Icon(icon(rest)?)),
       "gpu" => Ask::Once(Once::Card(apps::Card::named(rest)?)),
@@ -111,9 +138,20 @@ fn parse(name: &str) -> Option<Ask> {
 /// `path` if it is an icon on one of this computer's drives. A path to another computer would hand
 /// it the Windows account's password hash.
 fn icon(path: &str) -> Option<String> {
+   own(path, ".ico")
+}
+
+fn own(path: &str, end: &str) -> Option<String> {
    let bytes = path.as_bytes();
    let own = bytes.len() <= 260 && bytes.first()?.is_ascii_alphabetic() && bytes.get(1..3)? == b":\\";
-   (own && path.to_ascii_lowercase().ends_with(".ico") && !path.chars().any(char::is_control)).then(|| path.to_owned())
+   (own && path.to_ascii_lowercase().ends_with(end) && !path.chars().any(char::is_control)).then(|| path.to_owned())
+}
+
+/// Reads `volume:device|rest`.
+fn way(text: &str) -> Option<(wave::Way, &str)> {
+   let (volume, rest) = text.split_once(':')?;
+   let (device, rest) = rest.split_once('|').unwrap_or((rest, ""));
+   Some((wave::Way { volume: percent(volume)?, device: device.trim().chars().take(100).collect() }, rest))
 }
 
 fn percent(text: &str) -> Option<u8> {
@@ -159,8 +197,12 @@ pub fn take(name: &str) -> Result<Holding, UiRefusal> {
       Ask::Once(Once::Media(key)) => windows::press(key),
       Ask::Once(Once::Play(sound, volume)) => sound::play(sound, volume),
       Ask::Once(Once::Open(link)) => windows::open(&link),
-      Ask::Once(Once::Mpv(link)) if !apps::mpv(&link) => return Err(UiRefusal::Failed),
-      Ask::Once(Once::Mpv(_)) => {},
+      Ask::Once(Once::Mpv(link, small)) if !apps::mpv(&link, small) => return Err(UiRefusal::Failed),
+      Ask::Once(Once::Mpv(..)) => {},
+      Ask::Once(Once::File(path, way)) if !wave::play(&path, &way) => return Err(UiRefusal::Failed),
+      Ask::Once(Once::File(..)) => {},
+      Ask::Once(Once::Quiet) => wave::quiet(),
+      Ask::Once(Once::LockNow) => lock::now(),
       Ask::Once(Once::Private(window)) if !windows::start(window.program, &format!("{} {}", window.switch, window.page)) => {
          return Err(UiRefusal::Failed);
       },
@@ -194,6 +236,9 @@ fn changed() {
    windows::wake();
    overlay::wake();
    activity::wake();
+   wave::wake();
+   lock::wake();
+   crate::custom_sounds::rare_ringtone(newest(|hold| matches!(hold, Hold::Ringtone).then_some(())).is_some());
 }
 
 #[cfg(test)]
@@ -219,6 +264,16 @@ mod tests {
       assert_eq!(parse("gpu:high"), Some(Ask::Once(Once::Card(apps::Card::Fast))));
       assert_eq!(parse("gpu:2"), None);
       assert_eq!(parse("mpv:C:/a.exe"), None);
+      assert_eq!(parse("pip:file:///C:/a.mp4"), None);
+      assert_eq!(parse("party:9"), Some(Ask::Hold(Hold::Party(3))));
+      assert_eq!(parse("clicks:0"), Some(Ask::Hold(Hold::Clicks(1))));
+      assert_eq!(
+         parse("microphone:80:CABLE Input"),
+         Some(Ask::Hold(Hold::Microphone(wave::Way { volume: 80, device: "CABLE Input".into() })))
+      );
+      assert!(matches!(parse("sound-file:50:|C:\\a.wav"), Some(Ask::Once(Once::File(..)))));
+      assert_eq!(parse("sound-file:50:|\\\\evil.example\\a.wav"), None);
+      assert_eq!(parse("sound-file:50:|C:\\a.exe"), None);
       assert!(matches!(parse("activity:5:{}"), Some(Ask::Hold(Hold::Activity(_)))));
    }
 

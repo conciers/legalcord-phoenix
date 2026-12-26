@@ -27,6 +27,18 @@ fn main() {
     if has(needs::WEB, id) {
         println!("cargo:rustc-cfg=web");
     }
+    println!("cargo:rustc-check-cfg=cfg(shapes)");
+    if has(needs::SHAPES, id) {
+        println!("cargo:rustc-cfg=shapes");
+    }
+    println!("cargo:rustc-check-cfg=cfg(holds)");
+    if has(needs::HOLDS, id) {
+        println!("cargo:rustc-cfg=holds");
+    }
+    println!("cargo:rustc-check-cfg=cfg(anew)");
+    if has(needs::ANEW, id) {
+        println!("cargo:rustc-cfg=anew");
+    }
     println!("cargo:rustc-check-cfg=cfg(tab)");
     if has(needs::TABS, id) {
         println!("cargo:rustc-cfg=tab");

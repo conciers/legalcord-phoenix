@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use crate::{
     state::{self, go, with},
+    sunbird::plugin::types::Icon,
     sunbird::plugin::ui::{self, Align, Button, ButtonStyle, Component, Image, Input, InputStyle, Mounted, Node, Scroll, Space, Stack, Text, TextStyle, Toggle},
 };
 
@@ -47,6 +48,10 @@ pub enum Item {
     Buttons(Vec<(&'static str, bool, Act)>),
     /// A row of buttons of which one is chosen.
     Choices(Vec<(&'static str, bool, Act)>),
+    /// A picture by address, with its size.
+    Picture(String, u32, u32),
+    /// Discord's own icons by name. Pressing one copies the name.
+    Icons(Vec<&'static str>),
     /// Pictures by address, each with a button under it.
     Pictures(Vec<(String, &'static str, Act)>),
 }
@@ -128,6 +133,17 @@ fn build(first: u32, title: &str, items: Vec<Item>) -> Result<Page, ui::UiError>
                     };
                     let button = Button { label: label.to_owned(), icon: None, style, active: chosen && set, disabled: false };
                     let button = Node::create(tag(act), &Component::Button(button))?;
+                    row.insert(&button, None);
+                    nodes.push(button);
+                }
+                row
+            }
+            Item::Picture(url, width, height) => Node::create(0, &Component::Image(Image { url, width, height }))?,
+            Item::Icons(names) => {
+                let row = Node::create(0, &Component::Row(stack(Space::Sm, true)))?;
+                for name in names {
+                    let button = Button { label: name.to_owned(), icon: Some(Icon::Mana(name.to_owned())), style: ButtonStyle::Secondary, active: false, disabled: false };
+                    let button = Node::create(tag(Act::Copy(name.to_owned())), &Component::Button(button))?;
                     row.insert(&button, None);
                     nodes.push(button);
                 }

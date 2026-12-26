@@ -1,7 +1,7 @@
 /// Every plugin started by itself: no warnings, and something to do.
 async fn each(run: &mut Run) -> Result<()> {
     let names = run.names.clone();
-    run.check("185 plugins", names.len() == 185, names.len());
+    run.check("221 plugins", names.len() == 221, names.len());
     for name in names {
         run.only(&[&name]).await?;
         let hooks = run.host().live.len();
@@ -9,7 +9,7 @@ async fn each(run: &mut Run) -> Result<()> {
         let logs: Vec<String> = logs.into_iter().filter(|line| !line.starts_with("info")).collect();
         run.check(&format!("start {name}"), logs.is_empty(), logs);
         // The clock, looks and settings tabs need no hook of their own.
-        let bare = ["OSINTToolkit", "MutualScanner", "PresenceLab", "ScheduledMessages", "StatusCycler", "ClanSwitcher", "KeepCurrentChannel", "FavoriteEmojiFirst", "FontLoader", "CustomFolderIcons", "MusicRichPresence", "RichPresence", "GpuBinder", "ClientIcon"].contains(&name.as_str());
+        let bare = ["OSINTToolkit", "MutualScanner", "PresenceLab", "ScheduledMessages", "StatusCycler", "ClanSwitcher", "KeepCurrentChannel", "FavoriteEmojiFirst", "FontLoader", "CustomFolderIcons", "MusicRichPresence", "RichPresence", "GpuBinder", "ClientIcon", "LoadingQuotes", "IllegalcordEasterEgg", "SoundPad", "DiscordLock"].contains(&name.as_str());
         run.check(&format!("start {name}: hooks"), hooks > 0 || bare, hooks);
         let file = std::fs::read(run.folder.join(format!("{name}.wasm")))?;
         let says = |part: &str| file.windows(part.len()).any(|bytes| bytes == part.as_bytes());
@@ -1665,4 +1665,281 @@ async fn worn(run: &mut Run, profile: &Json) -> Result<Option<Json>> {
     let (body, _) = run.json("body", profile.clone())?;
     let answer = run.call("discord-write-handler", "on-response", &[Val::U32(7), request("get", "/users/1/profile"), Val::U16(200), body], true).await?;
     Ok(if let Val::Option(Some(answer)) = answer { serde_json::from_str(&string(field(&answer, "body"))).ok() } else { None })
+}
+
+fn words(value: &str) -> Val {
+    variant("text", Some(text(value)))
+}
+
+/// What changes servers, channels and people before Discord takes them in, and the newest pages.
+async fn last(run: &mut Run) -> Result<()> {
+    let channel = |more: Json| {
+        let mut json = json!({"id": "555000000000000071", "guild_id": GUILD.to_string(), "type": 0, "name": "general", "flags": 0, "permission_overwrites": []});
+        for (key, value) in more.as_object().cloned().unwrap_or_default() {
+            json[&key] = value;
+        }
+        json
+    };
+    let guild = |more: Json| {
+        let mut json = json!({"id": GUILD.to_string(), "properties": {"name": "Rustaceans", "owner_id": ME.to_string(), "mfa_level": 1, "features": ["COMMUNITY", "PARTNERED"]}, "channels": [], "roles": []});
+        for (key, value) in more.as_object().cloned().unwrap_or_default() {
+            json[&key] = value;
+        }
+        json
+    };
+
+    run.only(&["CleanChannelName"]).await?;
+    let new = run.rewritten("CHANNEL_CREATE", channel(json!({"name": "\u{1f4ac}\u{30fb}chat"}))).await?.unwrap();
+    let ready = run.rewritten("READY", json!({"guilds": [guild(json!({"channels": [channel(json!({"name": "\u{1f4ac}\u{30fb}chat"}))]}))]})).await?.unwrap();
+    let part = run.rewritten("READY", json!({"guilds": [guild(json!({"partial_updates": {"channels": [channel(json!({"name": "\u{1f4ac}\u{30fb}chat"}))]}}))]})).await?.unwrap();
+    run.check("CleanChannelName", new["name"] == "chat" && ready["guilds"][0]["channels"][0]["name"] == "chat" && part["guilds"][0]["partial_updates"]["channels"][0]["name"] == "chat", (&new, &ready, &part));
+    run.menu("CleanChannelName", "channel", None, 555_000_000_000_000_071).await?;
+    let same = run.rewritten("CHANNEL_UPDATE", channel(json!({"name": "\u{1f4ac}\u{30fb}chat"}))).await?.unwrap();
+    run.check("CleanChannelName: left alone", same["name"] == "\u{1f4ac}\u{30fb}chat", &same);
+    run.wipe();
+    run.set("CleanChannelName_real", yes(true)).await?;
+    let given = run.host().enqueued.clone();
+    let real = run.rewritten("CHANNEL_UPDATE", channel(json!({"id": "72", "name": "\u{1f4ac}\u{30fb}chat"}))).await?.unwrap();
+    run.check("CleanChannelName: as it was", given.len() >= 4 && given.iter().all(|(event, json)| event == "CHANNEL_UPDATE" && json.contains("guild_id")) && real["name"] == "\u{1f4ac}\u{30fb}chat", &given);
+
+    run.only(&["ShowResourceChannels"]).await?;
+    let new = run.rewritten("CHANNEL_CREATE", channel(json!({"flags": 130}))).await?.unwrap();
+    run.check("ShowResourceChannels", new["flags"] == 2, &new);
+
+    run.only(&["OverrideForumDefaults"]).await?;
+    run.set("OverrideForumDefaults_layout", typed("2")).await?;
+    let new = run.rewritten("CHANNEL_CREATE", channel(json!({"type": 15, "default_forum_layout": 0}))).await?.unwrap();
+    let other = run.rewritten("CHANNEL_CREATE", channel(json!({}))).await?.unwrap();
+    run.check("OverrideForumDefaults", new["default_forum_layout"] == 2 && new["default_sort_order"] == 0 && other["default_forum_layout"].is_null(), (&new, &other));
+
+    run.only(&["NoPushToTalk"]).await?;
+    let rule = json!([{"id": "1", "type": 0, "allow": "0", "deny": "33555456"}]);
+    let new = run.rewritten("GUILD_CREATE", guild(json!({"channels": [channel(json!({"type": 2, "permission_overwrites": rule}))], "roles": [{"id": "1", "permissions": "1024"}]}))).await?.unwrap();
+    let role = run.rewritten("GUILD_ROLE_UPDATE", json!({"guild_id": GUILD.to_string(), "role": {"id": "1", "permissions": "1024"}})).await?.unwrap();
+    run.check("NoPushToTalk", new["channels"][0]["permission_overwrites"][0]["deny"] == "1024" && new["roles"][0]["permissions"] == "33555456" && role["role"]["permissions"] == "33555456", (&new, &role));
+
+    run.only(&["HideModeratorTwoFactor"]).await?;
+    let new = run.rewritten("GUILD_CREATE", guild(json!({}))).await?.unwrap();
+    run.check("HideModeratorTwoFactor", new["properties"]["mfa_level"] == 0, &new);
+
+    run.only(&["ServerBadges"]).await?;
+    let same = run.rewritten("GUILD_CREATE", guild(json!({}))).await?.unwrap();
+    // The made-up server is Ann's.
+    run.menu("ServerBadges", "guild", Some(1), GUILD).await?;
+    let told = run.shown("Only a server you own");
+    run.check("ServerBadges: not yours", told && same["properties"]["features"] == json!(["COMMUNITY", "PARTNERED"]), &same);
+    run.host().storage.insert("server_badges".to_owned(), format!("{{\"{GUILD}\":1}}"));
+    let new = run.rewritten("GUILD_CREATE", guild(json!({}))).await?.unwrap();
+    run.check("ServerBadges", new["properties"]["features"] == json!(["COMMUNITY", "VERIFIED"]), &new);
+
+    run.only(&["HideServers"]).await?;
+    run.menu("HideServers", "guild", None, GUILD).await?;
+    let gone = run.host().enqueued.clone();
+    let new = run.rewritten("READY", json!({"guilds": [{"id": "5"}, guild(json!({}))], "merged_members": [["five"], ["crabs"]]})).await?.unwrap();
+    let dropped = run.rewritten("GUILD_CREATE", guild(json!({}))).await?.is_none();
+    run.check("HideServers", gone == [("GUILD_DELETE".to_owned(), format!("{{\"id\":\"{GUILD}\"}}"))] && new == json!({"guilds": [{"id": "5"}], "merged_members": [["five"]]}) && dropped, (&gone, &new));
+    run.command("hidden-servers", &[]).await?;
+    let page = run.page();
+    run.click("Show").await?;
+    let back = run.rewritten("GUILD_CREATE", guild(json!({}))).await?.is_some();
+    run.check("HideServers: back", page.contains("Rustaceans") && back, &page);
+
+    run.only(&["NoNitroUpsell"]).await?;
+    let ready = run.rewritten("READY", json!({"user": {"id": ME.to_string(), "premium_type": 0}})).await?.unwrap();
+    let new = run.rewritten("USER_UPDATE", json!({"id": ME.to_string(), "premium_type": 0})).await?.unwrap();
+    run.check("NoNitroUpsell", ready["user"]["premium_type"] == 2 && new["premium_type"] == 2, (&ready, &new));
+
+    let playing = json!({"user": {"id": ANN.to_string()}, "activities": [{"type": 2, "name": "Spotify", "details": "Crab Rave"}, {"type": 0, "name": "Game"}, {"type": 4, "name": "Custom Status"}]});
+    let listed = json!({"guild_id": GUILD.to_string(), "ops": [{"op": "SYNC", "items": [{"group": {"id": "online"}}, {"member": {"user": {"id": ANN.to_string()}, "presence": playing}}]}, {"op": "UPDATE", "item": {"member": {"presence": playing}}}]});
+    run.only(&["ShowSongName"]).await?;
+    let new = run.rewritten("PRESENCE_UPDATE", playing.clone()).await?.unwrap();
+    let list = run.rewritten("GUILD_MEMBER_LIST_UPDATE", listed.clone()).await?.unwrap();
+    let good = |presence: &Json| presence["activities"][0]["status_display_type"] == 2 && presence["activities"][1]["status_display_type"].is_null();
+    run.check("ShowSongName", good(&new) && good(&list["ops"][0]["items"][1]["member"]["presence"]) && good(&list["ops"][1]["item"]["member"]["presence"]), (&new, &list));
+
+    run.only(&["BetterActivities"]).await?;
+    run.emit("GUILD_MEMBER_LIST_UPDATE", listed).await?;
+    let drawn = run.drawn("BetterActivities", ANN).await?.unwrap_or_default();
+    run.emit("PRESENCE_UPDATE", json!({"user": {"id": ANN.to_string()}, "activities": []})).await?;
+    let none = run.drawn("BetterActivities", ANN).await?;
+    run.check("BetterActivities", drawn.contains("\u{1f3a7}\u{1f3ae}") && none.is_none(), (&drawn, &none));
+
+    run.only(&["DisableCameras"]).await?;
+    let voice = |user: u64| json!({"user_id": user.to_string(), "channel_id": VOICE.to_string(), "self_video": true});
+    let (ann, me) = (run.rewritten("VOICE_STATE_UPDATE", voice(ANN)).await?.unwrap(), run.rewritten("VOICE_STATE_UPDATE", voice(ME)).await?.unwrap());
+    run.set("DisableCameras_show", yes(true)).await?;
+    let seen = run.rewritten("VOICE_STATE_UPDATE", voice(ANN)).await?.unwrap();
+    run.check("DisableCameras", ann["self_video"] == false && me["self_video"] == true && seen["self_video"] == true, (&ann, &me, &seen));
+
+    let picture = json!({"embeds": [{"type": "image", "url": "https://a.example/b.png"}], "attachments": [{"id": "1", "filename": "a.png", "content_type": "image/png", "url": "https://cdn.discordapp.com/a.png", "proxy_url": "https://media.discordapp.net/a.png"}]});
+    run.only(&["ImageLink"]).await?;
+    let new = run.rewritten("MESSAGE_CREATE", message(born(NOW - 60), ANN, "https://a.example/b.png", picture.clone())).await?.unwrap();
+    let talk = run.rewritten("MESSAGE_CREATE", message(born(NOW - 59), ANN, "see https://a.example/b.png", picture.clone())).await?.unwrap();
+    run.check("ImageLink", new["content"] == "https://a.example/b.png\u{200b}" && talk["content"] == "see https://a.example/b.png", (&new, &talk));
+    run.only(&["FixImagesQuality"]).await?;
+    let new = run.rewritten("MESSAGE_CREATE", message(born(NOW - 58), ANN, "", picture.clone())).await?.unwrap();
+    run.check("FixImagesQuality", new["attachments"][0]["proxy_url"] == "https://cdn.discordapp.com/a.png", &new);
+
+    run.only(&["BetterForwards"]).await?;
+    run.host().choice = Some(0);
+    run.press("BetterForwards", None, message(born(NOW - 57), ANN, "one\ntwo", picture)).await?;
+    let copied = run.host().copied.clone();
+    run.host().choice = Some(1);
+    run.press("BetterForwards", None, message(born(NOW - 56), ANN, "three", json!({}))).await?;
+    let sent = run.wrote("post", &format!("/channels/{DM}/messages"), "> three");
+    run.host().choice = None;
+    let seen = (run.host().writes.clone(), run.host().shown.clone(), run.host().asked.clone());
+    run.check("BetterForwards", sent && copied == [format!("> *Forwarded from <#{CHANNEL}>*\n> one\n> two\n> Attachments:\n> https://cdn.discordapp.com/a.png")], (&copied, &seen));
+
+    run.only(&["PictureInPicture"]).await?;
+    let clip = "https://cdn.discordapp.com/attachments/1/2/clip.mp4";
+    let shown = run.press("PictureInPicture", None, message(born(NOW - 55), ANN, "", json!({"attachments": [{"id": "1", "filename": "clip.mp4", "content_type": "video/mp4", "url": clip}]}))).await?;
+    let none = run.press("PictureInPicture", None, message(born(NOW - 54), ANN, "hi", json!({}))).await?;
+    let taken = run.host().taken.clone();
+    run.check("PictureInPicture", shown && !none && taken == [format!("legalcord:pip:{clip}")], &taken);
+
+    run.only(&["Dragify"]).await?;
+    run.menu("Dragify", "user", None, ANN).await?;
+    run.menu("Dragify", "channel", None, CHANNEL).await?;
+    let put = run.host().composer.clone();
+    run.check("Dragify", put == format!("<@{ANN}> <#{CHANNEL}> "), &put);
+    run.menu("Dragify", "guild", None, GUILD).await?;
+    let writes = run.host().writes.clone();
+    run.check("Dragify: invite", writes.len() == 1 && writes[0].1 == "/channels/51/invites" && writes[0].2.contains("\"max_age\":86400"), &writes);
+
+    run.only(&["BetterRoleDot"]).await?;
+    run.menu("BetterRoleDot", "user", None, CAT).await?;
+    let told = run.shown("no colored role");
+    run.check("BetterRoleDot: no color", told, ());
+
+    run.only(&["USRBG"]).await?;
+    run.menu("USRBG", "user", None, BOB).await?;
+    let told = run.shown("no USRBG banner");
+    run.menu("USRBG", "user", None, ANN).await?;
+    let page = run.page();
+    run.check("USRBG", told && page.contains(&format!("https://pic.example/usrbg/v2/{ANN}?e1")), &page);
+
+    run.only(&["SidebarChat"]).await?;
+    run.menu("SidebarChat", "channel", None, CHANNEL).await?;
+    let before = run.page();
+    run.emit("MESSAGE_CREATE", message(born(NOW - 53), BOB, "just now", json!({}))).await?;
+    run.emit("MESSAGE_CREATE", message(born(NOW - 52), BOB, "elsewhere", json!({"channel_id": DM.to_string()}))).await?;
+    let after = run.page();
+    run.event(41_001, variant("submit", Some(text("hello there")))).await?;
+    let sent = run.wrote("post", &format!("/channels/{CHANNEL}/messages"), "\"content\":\"hello there\"");
+    run.check("SidebarChat", before.contains("Ann: newest") && after.contains("Bob: just now") && !after.contains("elsewhere") && sent, (&before, &after));
+
+    run.only(&["IllegalcordDynamicIsland"]).await?;
+    run.voice(ME, Some(VOICE), json!({})).await?;
+    run.emit("MESSAGE_CREATE", message(born(NOW - 51), ANN, "psst", json!({"mentions": [{"id": ME.to_string()}]}))).await?;
+    let page = run.page();
+    run.event(41_006, variant("press", None)).await?;
+    let taken = run.host().taken.clone();
+    run.check("IllegalcordDynamicIsland", page.contains("Lounge, 1 here") && page.contains("Ann: psst") && taken == ["legalcord:media:play"], (&page, &taken));
+    run.voice(ME, None, json!({})).await?;
+
+    run.only(&["DraftNavigator"]).await?;
+    run.host().composer = "half a thought".to_owned();
+    run.settle(8).await?;
+    run.command("drafts", &[]).await?;
+    let page = run.page();
+    run.host().composer.clear();
+    run.settle(8).await?;
+    run.command("drafts", &[]).await?;
+    let empty = run.host().nodes.values().rev().any(|(_, words)| words.starts_with("No unsent drafts"));
+    run.check("DraftNavigator", page.contains("half a thought") && empty, &page);
+
+    run.only(&["FrequentQuickSwitcher"]).await?;
+    run.command("frequent", &[]).await?;
+    let page = run.page();
+    run.check("FrequentQuickSwitcher", page.contains("general, in Rustaceans (7)"), &page);
+
+    run.only(&["DragFavoriteEmotes"]).await?;
+    run.command("favorite-emojis", &[]).await?;
+    let page = run.page();
+    // The newest button is the last, which puts at the end. The one before is :wave:'s.
+    run.click("Move").await?;
+    run.click("Put Last").await?;
+    let writes = run.host().writes.clone();
+    // Field 5 with 31 first, then wave.
+    let want = "{\"settings\":\"KgoKAjMxCgR3YXZl\"}";
+    run.check("DragFavoriteEmotes", page.contains(":wave:") && page.contains("/emojis/31.webp") && writes == [("patch".to_owned(), "/users/@me/settings-proto/2".to_owned(), want.to_owned())], (&page, &writes));
+
+    run.only(&["IconViewer"]).await?;
+    run.command("icons", &[("search", words("Microphone"))]).await?;
+    run.click("Microphone").await?;
+    let copied = run.host().copied.clone();
+    run.check("IconViewer", copied == ["Microphone"], &copied);
+
+    run.only(&["MessageFetchTimer"]).await?;
+    run.request("get", "/channels/1/messages", json!({})).await?;
+    let (body, _) = run.json("body", json!([]))?;
+    run.call("discord-handler", "on-response", &[Val::U32(10), request("get", "/channels/1/messages"), Val::U16(200), body], false).await?;
+    run.settle(1).await?;
+    let page = run.page();
+    run.check("MessageFetchTimer", page.contains(" ms"), &page);
+
+    for name in ["LoadingQuotes", "IllegalcordEasterEgg"] {
+        run.only(&[name]).await?;
+        run.set(&format!("{name}_preset"), yes(false)).await?;
+        run.set(&format!("{name}_quotes"), typed("my own words")).await?;
+        run.wipe();
+        run.call("lifecycle", "init", &[], true).await?;
+        run.settle(2).await?;
+        let told = run.shown("my own words");
+        run.check(name, told, ());
+    }
+
+    run.only(&["IllegalcordTutorial"]).await?;
+    run.wipe();
+    run.call("lifecycle", "init", &[], true).await?;
+    run.settle(2).await?;
+    let quiet = run.host().pages.is_empty();
+    run.command("tutorial", &[]).await?;
+    let page = run.page();
+    run.check("IllegalcordTutorial", quiet && page.contains("Welcome to Legalcord"), &page);
+
+    run.only(&["SekaiStickers"]).await?;
+    let wrong = run.command("sekai", &[("character", words("Nobody"))]).await?;
+    run.command("sekai", &[("character", words("airi 01")), ("text", words("hi crab"))]).await?;
+    let sent = run.wrote("post", &format!("/channels/{CHANNEL}/messages"), "sekai.png");
+    run.command("sekai-characters", &[("search", words("airi"))]).await?;
+    let page = run.page();
+    run.check("SekaiStickers", wrong.contains("no such character") && sent && page.contains("https://st.ayaka.one/img/"), (&wrong, &page));
+
+    for (name, key, value, want) in [
+        ("PartyMode", "intensity", typed("3"), "party:3"),
+        ("Equissant", "amount", Val::Variant("number".to_owned(), Some(Box::new(Val::Float64(4.0)))), "clicks:4"),
+        ("MicLoopbackTester", "volume", Val::Variant("number".to_owned(), Some(Box::new(Val::Float64(50.0)))), "microphone:50:"),
+        ("SoundPad", "device", typed("CABLE Input"), "microphone:100:CABLE Input"),
+        ("DiscordLock", "password", typed("crab"), "lock:5:crab\n"),
+    ] {
+        run.only(&[name]).await?;
+        run.set(&format!("{name}_{key}"), value).await?;
+        let held: Vec<String> = run.host().live.values().filter(|hook| hook.starts_with("hold ")).cloned().collect();
+        run.check(name, held == [format!("hold legalcord:{want}")], &held);
+    }
+    run.only(&["LimitlessScreenshare"]).await?;
+    let held = run.host().live.values().any(|hook| hook == "hold unlock-stream-quality");
+    run.check("LimitlessScreenshare", held, ());
+    run.only(&["SecretRingToneEnabler"]).await?;
+    let held = run.host().live.values().any(|hook| hook == "hold legalcord:ringtone");
+    run.check("SecretRingToneEnabler", held, ());
+    run.only(&["SoundPad"]).await?;
+    run.set("SoundPad_sounds", typed("C:\\Sounds\\boo.wav")).await?;
+    run.host().taken.clear();
+    run.command("soundpad", &[]).await?;
+    let page = run.page();
+    run.click("Play").await?;
+    let taken = run.host().taken.clone();
+    run.check("SoundPad: a sound", page.contains("boo") && taken == ["legalcord:sound-file:80:CABLE Input|C:\\Sounds\\boo.wav", "legalcord:sound-file:80:|C:\\Sounds\\boo.wav"], (&page, &taken));
+    run.only(&["DiscordLock"]).await?;
+    run.host().taken.clear();
+    run.set("DiscordLock_channels", typed(&CHANNEL.to_string())).await?;
+    run.settle(12).await?;
+    let once = run.host().taken.clone();
+    run.command("lock", &[]).await?;
+    let both = run.host().taken.clone();
+    run.check("DiscordLock: places", once.iter().filter(|ask| *ask == "legalcord:lock-now").count() == 1 && both.len() == once.len() + 1, (&once, &both));
+    Ok(())
 }

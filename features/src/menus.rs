@@ -52,6 +52,8 @@ pub fn shows(feature: F, message: &Message) -> bool {
         F::OpenInApp => crate::extra::app_link(&content).is_some(),
         #[cfg(plugin = "WhoReacted")]
         F::WhoReacted => !list(&message.json(), "reactions").is_empty(),
+        #[cfg(plugin = "PictureInPicture")]
+        F::PictureInPicture => crate::apps::video(message).is_some(),
         #[cfg(plugin = "OpenInMpv")]
         F::OpenInMpv => crate::apps::video(message).is_some(),
         #[cfg(plugin = "FileUpload")]
@@ -128,7 +130,7 @@ pub async fn sure(title: &str, about: &str, yes: &str) -> bool {
     ui::choose(Some(title.to_owned()), Some(about.to_owned()), vec![choice(yes, true), choice("Cancel", false)]).await == Some(0)
 }
 
-async fn pick(title: &str, names: Vec<String>) -> Option<usize> {
+pub async fn pick(title: &str, names: Vec<String>) -> Option<usize> {
     let rows = names.into_iter().map(|label| Choice { label, icon: None, danger: false }).collect();
     ui::choose(Some(title.to_owned()), None, rows).await.map(|at| at as usize)
 }
@@ -140,6 +142,10 @@ pub async fn message(feature: F, child: Option<u32>, message: &Message) -> Done 
     let guild = message.guild().or_else(|| ui::current_place().guild);
     let path = format!("/channels/{channel}/messages/{at}");
     match feature {
+        #[cfg(plugin = "BetterForwards")]
+        F::BetterForwards => crate::fresh::forward(message).await?,
+        #[cfg(plugin = "PictureInPicture")]
+        F::PictureInPicture => crate::apps::pip(message)?,
         #[cfg(plugin = "RepeatMessages")]
         F::RepeatMessages => send::say(channel, &content).await?,
         #[cfg(plugin = "HideMessages")]
@@ -421,6 +427,12 @@ pub async fn menu(feature: F, child: Option<u32>, target: MenuTarget, at: u64) -
 
 async fn user(feature: F, child: Option<u32>, user: u64) -> Done {
     match feature {
+        #[cfg(plugin = "Dragify")]
+        F::Dragify => crate::fresh::insert(MenuTarget::User, user).await?,
+        #[cfg(plugin = "BetterRoleDot")]
+        F::BetterRoleDot => crate::fresh::role_color(user).await?,
+        #[cfg(plugin = "USRBG")]
+        F::USRBG => crate::fresh::banner(user).await?,
         #[cfg(plugin = "ClientSideBlock")]
         F::ClientSideBlock => live::choose(feature, user, "Their new messages are hidden. Reopen a channel to hide old ones", "Their messages show again"),
         #[cfg(plugin = "MessageNotifier")]
@@ -606,6 +618,16 @@ async fn channel(feature: F, child: Option<u32>, channel: u64) -> Done {
     let guild = json.as_ref().and_then(|json| id(json, "guild_id")).or_else(|| with(|state| state.voices.values().find(|voice| voice.channel == channel)?.guild));
     let kind = json.as_ref().and_then(|json| id(json, "type")).unwrap_or(0);
     match feature {
+        #[cfg(plugin = "Dragify")]
+        F::Dragify => crate::fresh::insert(MenuTarget::Channel, channel).await?,
+        #[cfg(plugin = "SidebarChat")]
+        F::SidebarChat => crate::fresh::beside(channel).await?,
+        #[cfg(plugin = "CleanChannelName")]
+        F::CleanChannelName => {
+            let kept = state::toggle(feature, "ignored", channel);
+            ui::toast(if kept { "This channel keeps its own name" } else { "This channel's name is cleaned" });
+            crate::shape::again().await;
+        }
         #[cfg(plugin = "ChannelTabs")]
         F::ChannelTabs => {
             live::choose(feature, channel, "Pinned over the chat", "Unpinned");
@@ -693,6 +715,23 @@ async fn everyone(guild: u64, channel: u64, what: u32) -> Done {
 
 async fn server(feature: F, child: Option<u32>, guild: u64) -> Done {
     match feature {
+        #[cfg(plugin = "Dragify")]
+        F::Dragify => crate::fresh::insert(MenuTarget::Guild, guild).await?,
+        #[cfg(plugin = "HideServers")]
+        F::HideServers => crate::fresh::hide(guild).await?,
+        #[cfg(plugin = "ServerBadges")]
+        F::ServerBadges => {
+            let json = net::read(&format!("/guilds/{guild}")).await?;
+            if id(&json, "owner_id") != Some(me()) {
+                return Err("Only a server you own can wear a badge".to_owned());
+            }
+            let all = state::kept("server_badges").map(|all| all.entries()).unwrap_or_default();
+            let mut all: Vec<String> = all.into_iter().filter(|(id, _)| *id != guild.to_string()).map(|(id, worn)| format!("\"{id}\":{}", worn.to_text())).collect();
+            all.push(format!("\"{guild}\":{}", child.unwrap_or(0)));
+            state::keep("server_badges", &format!("{{{}}}", all.join(",")));
+            crate::shape::again().await;
+            ui::toast("Only you see it");
+        }
         #[cfg(plugin = "ServerInfo")]
         F::ServerInfo => {
             let json = net::read(&format!("/guilds/{guild}?with_counts=true")).await?;
@@ -851,6 +890,8 @@ pub async fn act(act: Act, typed: Option<String>) -> Done {
         return Ok(());
     }
     match (act, typed) {
+        #[cfg(any(plugin = "DragFavoriteEmotes", plugin = "HideServers", plugin = "SekaiStickers", plugin = "SoundPad"))]
+        (Act::Tab(what, arg), _) => crate::fresh::act(what, arg).await?,
         #[cfg(tab)]
         (Act::Tab(what, arg), typed) => crate::tabs::act(what, arg, typed).await?,
         #[cfg(any(plugin = "ServerSearch", plugin = "CommandPalette", plugin = "FriendTags"))]

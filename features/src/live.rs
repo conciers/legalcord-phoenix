@@ -125,7 +125,17 @@ pub async fn event(payload: &Payload) {
             voices(&payload.json(), None).await;
         }
         #[cfg(any(hears = "VOICE_STATE_UPDATE", hears = "VOICE_STATE_UPDATE_BATCH"))]
-        "VOICE_STATE_UPDATE" | "VOICE_STATE_UPDATE_BATCH" => voices(&payload.json(), payload.guild()).await,
+        "VOICE_STATE_UPDATE" | "VOICE_STATE_UPDATE_BATCH" => {
+            voices(&payload.json(), payload.guild()).await;
+            #[cfg(plugin = "IllegalcordDynamicIsland")]
+            {
+                let channel = with(|state| state.voices.get(&me()).map(|voice| voice.channel));
+                if let Some(channel) = channel {
+                    state::channel(channel).await;
+                }
+                crate::fresh::island_changed(None);
+            }
+        }
         #[cfg(hears = "PASSIVE_UPDATE_V2")]
         "PASSIVE_UPDATE_V2" => {
             let (json, guild) = (payload.json(), payload.guild());
@@ -138,6 +148,10 @@ pub async fn event(payload: &Payload) {
                 }
             }
         }
+        #[cfg(plugin = "BetterActivities")]
+        "PRESENCE_UPDATE" => crate::fresh::doing(&payload.json()),
+        #[cfg(plugin = "BetterActivities")]
+        "GUILD_MEMBER_LIST_UPDATE" => crate::shape::listed(&payload.json()).iter().for_each(crate::fresh::doing),
         #[cfg(hears = "PRESENCE_UPDATE")]
         "PRESENCE_UPDATE" => {
             let json = payload.json();
@@ -179,6 +193,12 @@ fn read_up(channel: u64) {
 }
 
 async fn message(seen: Seen, json: &Value) {
+    #[cfg(plugin = "SidebarChat")]
+    crate::fresh::arrived(json);
+    #[cfg(plugin = "IllegalcordDynamicIsland")]
+    if seen.author != me() && (seen.guild.is_none() || list(json, "mentions").iter().any(|user| id(user, "id") == Some(me()))) {
+        crate::fresh::island_changed(Some(format!("{}: {}", seen.name, short(&seen.text, 60))));
+    }
     let me = me();
     let mine = seen.author == me;
     let here = ui::current_place().channel == Some(seen.channel);
@@ -688,7 +708,7 @@ async fn hold(feature: F, active: bool) {
 
 /// One beat, which asks for the next. A feature turned on or off starts the count anew.
 pub async fn run(serial: u64) {
-    let quick = is!(RecentDMSwitcher) || is!(KeepCurrentChannel);
+    let quick = is!(RecentDMSwitcher) || is!(DraftNavigator) || is!(KeepCurrentChannel);
     host::sleep(if quick { 1000 } else { 5000 }).await;
     if with(|state| state.ticking) == serial {
         tick().await;
@@ -710,6 +730,12 @@ fn due(feature: F, every: u64) -> bool {
 }
 
 async fn tick() {
+    #[cfg(plugin = "DiscordLock")]
+    crate::extra::guard().await;
+    #[cfg(anew)]
+    crate::shape::visit(ui::current_place().guild).await;
+    #[cfg(plugin = "DraftNavigator")]
+    crate::fresh::draft();
     #[cfg(any(plugin = "MusicRichPresence", plugin = "RichPresence"))]
     {
         crate::apps::beat().await;
@@ -964,6 +990,21 @@ fn cleaned(message: &Message) -> bool {
     }
     #[cfg(plugin = "DiscordHardened")]
     crate::tabs::harden(message);
+    // Discord leaves out a link that is the whole message and shows only its picture.
+    #[cfg(plugin = "ImageLink")]
+    if !message.embeds().is_empty() && !text.ends_with('\u{200b}') && text.split_whitespace().all(|word| word.starts_with("https://") || word.starts_with("http://")) && !text.is_empty() {
+        let _ = message.set_content(&format!("{text}\u{200b}"));
+    }
+    #[cfg(plugin = "FixImagesQuality")]
+    {
+        let json = message.json();
+        for file in list(&json, "attachments") {
+            let picture = word(&file, "content_type").is_some_and(|kind| kind.starts_with("image/"));
+            if picture && let Some(url) = word(&file, "url").filter(|url| url.starts_with("https://cdn.discordapp.com/")) {
+                file.set("proxy_url", &state::quoted(&url));
+            }
+        }
+    }
     #[cfg(plugin = "ILoveSpam")]
     if let Some(author) = message.json().get("author")
         && let Some(flags) = id(&author, "public_flags").filter(|flags| flags >> 20 & 1 == 1)
@@ -974,6 +1015,10 @@ fn cleaned(message: &Message) -> bool {
 }
 
 pub fn rewrite(payload: &Payload) -> Verdict {
+    #[cfg(shapes)]
+    if let Some(verdict) = crate::shape::rewrite(payload) {
+        return verdict;
+    }
     let Some(message) = payload.message() else { return Verdict::Keep };
     if !cleaned(&message) {
         return Verdict::Drop;

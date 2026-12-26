@@ -8,6 +8,7 @@ use std::{
       atomic::{
          AtomicBool,
          AtomicU8,
+         AtomicU32,
          Ordering,
       },
    },
@@ -73,6 +74,8 @@ use windows_sys::Win32::{
          WDA_EXCLUDEFROMCAPTURE,
          WDA_NONE,
          WH_KEYBOARD,
+         WH_MOUSE,
+         WM_LBUTTONDOWN,
          WM_SETICON,
       },
    },
@@ -205,6 +208,11 @@ pub fn wake() {
 
 /// How loud a key is, read by the hook.
 static LOUD: AtomicU8 = AtomicU8::new(0);
+/// Keys that went down, which the confetti counts.
+pub(super) static KEYS: AtomicU32 = AtomicU32::new(0);
+/// How many clicks until the sound, and how many there were.
+static EVERY: AtomicU32 = AtomicU32::new(0);
+static CLICKS: AtomicU32 = AtomicU32::new(0);
 
 /// What the keeper changed, to put back when no one holds it.
 #[derive(Default)]
@@ -214,6 +222,7 @@ struct Kept {
    away:    Option<Instant>,
    trimmed: bool,
    hook:    Option<(HHOOK, u32)>,
+   clicks:  Option<(HHOOK, u32)>,
    square:  bool,
    awake:   bool,
    icon:    Option<Icons>,
@@ -320,6 +329,8 @@ impl Kept {
       let title = newest(|hold| if let Hold::Title(title) = hold { Some(title.clone()) } else { None });
       let trim = newest(|hold| if let Hold::Trim(after) = hold { Some(*after) } else { None });
       let keys = newest(|hold| if let Hold::Keys(loud) = hold { Some(*loud) } else { None });
+      let party = newest(|hold| matches!(hold, Hold::Party(_)).then_some(())).is_some();
+      let clicks = newest(|hold| if let Hold::Clicks(every) = hold { Some(*every) } else { None });
       let windows = ours();
 
       let icon = newest(|hold| if let Hold::Icon(file) = hold { Some(file.clone()) } else { None });
@@ -373,29 +384,34 @@ impl Kept {
          }
       }
       LOUD.store(keys.unwrap_or(0), Ordering::Relaxed);
-      self.settle_hook(keys.is_some().then(|| windows.last().copied()).flatten());
-      own.square || self.icon.is_some() || proof || title.is_some() || trim.is_some() || keys.is_some()
+      EVERY.store(clicks.unwrap_or(0), Ordering::Relaxed);
+      settle_hook(&mut self.hook, WH_KEYBOARD, on_key, (keys.is_some() || party).then(|| windows.last().copied()).flatten());
+      settle_hook(&mut self.clicks, WH_MOUSE, on_mouse, clicks.and(windows.last().copied()));
+      party || clicks.is_some() || own.square || self.icon.is_some() || proof || title.is_some() || trim.is_some() || keys.is_some()
    }
 
-   /// Hooks the keyboard of the thread that owns `window`, or lets it go.
-   fn settle_hook(&mut self, window: Option<HWND>) {
+}
+
+/// Hooks the keyboard or mouse of the thread that owns `window`, or lets it go.
+fn settle_hook(held: &mut Option<(HHOOK, u32)>, kind: i32, with: unsafe extern "system" fn(i32, WPARAM, LPARAM) -> LRESULT, window: Option<HWND>) {
+   {
       // SAFETY: a window of this process.
       let thread = window.map_or(0, |window| unsafe { GetWindowThreadProcessId(window, std::ptr::null_mut()) });
-      if self.hook.is_some_and(|(_, on)| on == thread) {
+      if held.is_some_and(|(_, on)| on == thread) {
          return;
       }
-      if let Some((hook, _)) = self.hook.take() {
+      if let Some((hook, _)) = held.take() {
          // SAFETY: a hook set below and not yet let go.
          unsafe { UnhookWindowsHookEx(hook) };
       }
       if thread != 0 {
-         // SAFETY: `on_key` stays loaded, as this module is never unloaded, and
+         // SAFETY: `with` stays loaded, as this module is never unloaded, and
          // a thread of this process needs no module.
-         let hook = unsafe { SetWindowsHookExW(WH_KEYBOARD, Some(on_key), std::ptr::null_mut(), thread) };
+         let hook = unsafe { SetWindowsHookExW(kind, Some(with), std::ptr::null_mut(), thread) };
          if hook.is_null() {
-            log::warn!("legalcord: no keyboard sounds, Windows refused the hook");
+            log::warn!("legalcord: nothing for keys or clicks, Windows refused the hook");
          }
-         self.hook = Some((hook, thread));
+         *held = Some((hook, thread));
       }
    }
 }
@@ -404,10 +420,24 @@ impl Kept {
 unsafe extern "system" fn on_key(code: i32, key: WPARAM, state: LPARAM) -> LRESULT {
    const DOWN_BEFORE_OR_UP: isize = 0xc000_0000;
    if code == 0 && state & DOWN_BEFORE_OR_UP == 0 {
-      sound::play(sound::Sound::Key, LOUD.load(Ordering::Relaxed));
+      KEYS.fetch_add(1, Ordering::Relaxed);
+      let loud = LOUD.load(Ordering::Relaxed);
+      if loud > 0 {
+         sound::play(sound::Sound::Key, loud);
+      }
    }
    // SAFETY: hands on what Windows passed.
    unsafe { CallNextHookEx(std::ptr::null_mut(), code, key, state) }
+}
+
+/// Counts clicks. Where they were is not looked at.
+unsafe extern "system" fn on_mouse(code: i32, what: WPARAM, state: LPARAM) -> LRESULT {
+   let every = EVERY.load(Ordering::Relaxed);
+   if code == 0 && what == WM_LBUTTONDOWN as usize && every > 0 && (CLICKS.fetch_add(1, Ordering::Relaxed) + 1).is_multiple_of(every) {
+      sound::play(sound::Sound::Speak("croissant".into()), 60);
+   }
+   // SAFETY: hands on what Windows passed.
+   unsafe { CallNextHookEx(std::ptr::null_mut(), code, what, state) }
 }
 
 fn read_title(window: HWND) -> String {

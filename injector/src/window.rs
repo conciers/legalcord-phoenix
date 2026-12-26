@@ -8,11 +8,11 @@ use eframe::egui::{
     TextureHandle, Ui, Vec2, ViewportBuilder, ViewportCommand, pos2, vec2,
 };
 
-use crate::places::{Count, PLUGINS_ID, Places, RUNTIME_ID, SUNBIRD};
+use crate::places::{Count, PLUGINS_ID, Places, RUNTIME_ID};
 
 pub const TITLE: &str = "Legalcord Installer";
-const SUPPORT: &str = "Discord starts without the Legalcord tabs: start it from here, not from its own shortcut.\nIt takes long to open: the first start after an update can take two minutes. Don't open it again meanwhile.\nIt keeps crashing: after two bad starts it opens with every plugin off. Turn off the last ones you turned on.\nSomething is missing: press Reinstall / Repair, then restart Discord.";
-const GITHUB: &str = "https://github.com/ImHisako/Illegalcord";
+const SUPPORT: &str = "Discord starts without the Legalcord tabs: press Reinstall / Repair, which points its shortcuts at Legalcord again.\nIt takes long to open: the first start after an update can take two minutes. Don't open it again meanwhile.\nIt keeps crashing: after two bad starts it opens with every plugin off. Turn off the last ones you turned on.\nSomething is missing: press Reinstall / Repair, then restart Discord.";
+const GITHUB: &str = "https://github.com/conciers/legalcord-phoenix";
 const LOGO: &[u8] = include_bytes!("../assets/logo.rgba");
 const LOGO_SIDE: usize = 128;
 
@@ -41,6 +41,8 @@ enum Job {
     Repair,
     Uninstall,
     Start,
+    /// Get Discord Phoenix itself.
+    Discord,
 }
 
 /// What a pop-up's button does, besides closing it.
@@ -48,7 +50,7 @@ enum Job {
 enum Press {
     Close,
     Start,
-    Sunbird,
+    Discord,
 }
 
 struct Popup {
@@ -147,7 +149,7 @@ fn restart(places: &Places) -> String {
 
 impl Window {
     fn places(&self) -> Places {
-        if self.elsewhere { self.usual.with(PathBuf::from(self.typed.trim())) } else { self.usual.clone() }
+        if self.elsewhere && !self.typed.trim().is_empty() { self.usual.with(PathBuf::from(self.typed.trim())) } else { self.usual.clone() }
     }
 
     fn start(&mut self, job: Job, ctx: &egui::Context) {
@@ -159,6 +161,7 @@ impl Window {
                 Job::Repair => places.install(true).map(|said| said + &restart(&places)),
                 Job::Uninstall => places.uninstall(),
                 Job::Start => places.launch(),
+                Job::Discord => places.get_discord(),
             });
             ctx.request_repaint();
         });
@@ -176,8 +179,13 @@ impl Window {
                 (Job::Install, Ok(said)) => Popup::new("Installed!", GREEN, format!("Legalcord was successfully installed!\n{said}.")),
                 (Job::Repair, Ok(said)) => Popup::new("Repaired!", GREEN, format!("Legalcord was successfully repaired!\n{said}.")),
                 (Job::Uninstall, Ok(said)) => Popup::new("Uninstalled!", GREEN, format!("{said}.{restart}")),
+                (Job::Discord, Ok(said)) => Popup::new("Discord is here!", GREEN, format!("{said}.")),
                 (Job::Start, Ok(said)) => Popup::new("Starting Discord", GREEN, format!("{said}.\nAfter an update the first start can take two minutes before a window shows. Don't open Discord again meanwhile.")),
             });
+            if *job == Job::Discord {
+                self.usual = self.usual.again();
+                self.elsewhere = false;
+            }
             (self.busy, self.counted) = (None, None);
         }
         if self.busy.is_none() && self.counted.as_ref() != Some(&places.discord) {
@@ -295,6 +303,7 @@ impl Window {
         let (left, right) = (all.left() + SIDE, all.right() - SIDE);
         write(ui, left, top + 50.0, "Select a Discord Install", bold(23.0), WHITE);
         if button(ui, Rect::from_min_size(pos2(right - 115.0, top + 33.0), vec2(115.0, 34.0)), "Refresh", false, self.busy.is_none(), 15.0) {
+            self.usual = self.usual.again();
             self.counted = None;
         }
         ui.painter().hline(left..=right, top + 85.0, Stroke::new(1.0, EDGE));
@@ -311,8 +320,8 @@ impl Window {
             write(ui, end + 11.0, y, &self.usual.discord.display().to_string(), regular(16.5), FAINT);
             y += 40.0;
         } else {
-            write(ui, left, y, "No Discord Phoenix found. Install it first, or give its folder below.", regular(19.0), TEXT);
-            (self.offered, self.elsewhere) = (true, true);
+            write(ui, left, y, "No Discord Phoenix found. Press Install to get it, or give its folder below.", regular(19.0), TEXT);
+            self.offered = true;
             y += 44.0;
         }
         if self.offered {
@@ -323,7 +332,7 @@ impl Window {
                 if places.found() {
                     self.badge(ui, end + 10.0, y, &places);
                 } else {
-                    write(ui, end + 10.0, y, "[No app\\Discord.exe in it]", bold(15.0), YELLOW);
+                    write(ui, end + 10.0, y, "[No Discord Phoenix in it]", bold(15.0), YELLOW);
                 }
             }
             y += 24.0;
@@ -346,8 +355,8 @@ impl Window {
 
     /// What is in the chosen Discord. Where the words end.
     fn badge(&self, ui: &Ui, x: f32, y: f32, places: &Places) -> f32 {
-        let (words, color) = if !places.has_sunbird() {
-            ("[Sunbird Missing]", YELLOW)
+        let (words, color) = if !places.found() {
+            ("[Not Installed]", YELLOW)
         } else if self.count.whole() {
             ("[Legalcord Installed]", GREEN)
         } else if self.count.some() {
@@ -360,7 +369,7 @@ impl Window {
 
     fn buttons(&mut self, ui: &Ui, all: Rect, top: f32, places: &Places) {
         const GAP: f32 = 10.0;
-        let free = self.busy.is_none() && places.found();
+        let free = self.busy.is_none();
         let running = places.running();
         let width = ((all.width() - 2.0 * SIDE - 3.0 * GAP) / 4.0).floor();
         let rows = [
@@ -374,9 +383,9 @@ impl Window {
             if !button(ui, rect, label, nth == 0, on, 16.5) {
                 continue;
             }
-            if job != Job::Uninstall && !places.has_sunbird() {
-                let mut popup = Popup::new("Sunbird is missing", YELLOW, "Sunbird's launcher is what starts Legalcord. Install it and start Discord with it once, then come back.");
-                popup.buttons = vec![("Take me there!", Press::Sunbird), ("Cancel", Press::Close)];
+            if !places.found() {
+                let mut popup = Popup::new("Discord Phoenix isn't here", YELLOW, "Discord Phoenix isn't installed in any usual place. Legalcord can download it from Discord's own servers, about 220 MB. If you have it somewhere else, pick its folder under Custom Install Location.");
+                popup.buttons = vec![("Download Discord", Press::Discord), ("Cancel", Press::Close)];
                 self.popup = Some(popup);
             } else if job == Job::Start && running {
                 let mut popup = Popup::new("Restart Discord?", YELLOW, "This closes Discord and ends any call you're in.");
@@ -414,6 +423,7 @@ impl Window {
             Job::Repair => "Writing everything again...",
             Job::Uninstall => "Removing...",
             Job::Start => "Starting Discord...",
+            Job::Discord => "Getting Discord Phoenix...",
         });
         let (title, color, text, buttons) = match (&self.popup, busy) {
             (_, Some(words)) => (words.to_owned(), WHITE, "This takes a few seconds, or a minute if Discord has only just started.".to_owned(), vec![]),
@@ -461,10 +471,7 @@ impl Window {
         }
         match pressed {
             Some(Press::Start) => self.start(Job::Start, ui.ctx()),
-            Some(Press::Sunbird) => {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(SUNBIRD));
-                self.popup = None;
-            }
+            Some(Press::Discord) => self.start(Job::Discord, ui.ctx()),
             Some(Press::Close) => self.popup = None,
             None => {}
         }

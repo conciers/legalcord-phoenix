@@ -6,13 +6,23 @@ use crate::catalog::F;
 const RECENT: &[F] = &[
     F::BetterPlusReacts, F::SedEnhanced, F::AtSomeone, F::MessageBurst, F::SendTrail, F::MessageNotifier, F::ToastNotifications, F::AutoJumpToMessage, F::HopOn,
     F::MessagePeek, F::Ghosted, F::UnreadCountBadge, F::Streaks, F::QuickReply, F::ShowRolesInChat, F::ShowBadgesInChat, F::IRememberYou, F::BypassStatus, F::LastActive, F::Moyai, F::Animalese, F::XSOverlay,
+    F::SidebarChat, F::IllegalcordDynamicIsland,
 ];
 const VOICE: &[F] = &[
     F::VoiceJoinMessages, F::VcNarrator, F::ScreenShareAlert, F::VoiceChannelLog, F::VoiceStats, F::WaitForSlot, F::InstantScreenshare, F::StatusWhileActive,
     F::VoiceChatUtilities, F::IdleAutoRestart, F::ExitSounds, F::FollowVoiceUser,
-    F::StaffDetector, F::DetectBlock, F::FakeMuteAndDeafen, F::RandomVoice, F::VoiceRejoin, F::VoiceButtons,
+    F::StaffDetector, F::DetectBlock, F::FakeMuteAndDeafen, F::RandomVoice, F::VoiceRejoin, F::VoiceButtons, F::IllegalcordDynamicIsland,
 ];
 const TIES: &[F] = &[F::FriendshipRanks, F::TypingFriends, F::VoiceJoinMessages, F::RelationshipNotifier, F::CancelFriendRequest, F::Streaks];
+
+/// Which plugins change servers, channels or what people are doing, and which of those have to
+/// change what Discord already had.
+pub const SHAPES: &[F] = &[F::CleanChannelName, F::ShowResourceChannels, F::OverrideForumDefaults, F::NoPushToTalk, F::HideModeratorTwoFactor, F::ServerBadges, F::HideServers, F::NoNitroUpsell, F::ShowSongName, F::DisableCameras];
+/// Which hold something of Legalcord's own runtime while they are on.
+pub const HOLDS: &[F] = &[F::StreamProofEnhanched, F::Title, F::RamOptimizer, F::KeyboardSounds, F::Snowfall, F::CursorBuddy, F::ClientIcon, F::PartyMode, F::Equissant, F::SecretRingToneEnabler, F::LimitlessScreenshare, F::MicLoopbackTester, F::SoundPad, F::DiscordLock];
+pub const ANEW: &[F] = &[F::CleanChannelName, F::ShowResourceChannels, F::OverrideForumDefaults, F::NoPushToTalk, F::HideModeratorTwoFactor, F::ServerBadges];
+const SERVERS: &[F] = &[F::CleanChannelName, F::ShowResourceChannels, F::OverrideForumDefaults, F::NoPushToTalk, F::HideModeratorTwoFactor, F::ServerBadges, F::HideServers];
+const CHANNELS: &[F] = &[F::CleanChannelName, F::ShowResourceChannels, F::OverrideForumDefaults, F::NoPushToTalk];
 
 /// Which events which features listen to.
 pub const NEEDS: &[(&str, &[F])] = &[
@@ -32,7 +42,8 @@ pub const NEEDS: &[(&str, &[F])] = &[
     ("VOICE_STATE_UPDATE", VOICE),
     ("VOICE_STATE_UPDATE_BATCH", VOICE),
     ("PASSIVE_UPDATE_V2", VOICE),
-    ("PRESENCE_UPDATE", &[F::CopyStatusUrls]),
+    ("PRESENCE_UPDATE", &[F::CopyStatusUrls, F::BetterActivities]),
+    ("GUILD_MEMBER_LIST_UPDATE", &[F::BetterActivities]),
     ("SESSIONS_REPLACE", &[F::AutoDNDWhilePlaying]),
     ("VOICE_SERVER_UPDATE", &[F::VoiceServerInfo]),
     ("CALL_CREATE", &[F::XSOverlay]),
@@ -44,13 +55,24 @@ pub const NEEDS: &[(&str, &[F])] = &[
 
 /// Which features change events before Discord sees them.
 pub const REWRITES: &[(&str, &[F])] = &[
-    ("MESSAGE_CREATE", &[F::DiscordHardened, F::ClientSideBlock, F::WhitelistedEmojis, F::StickerBlocker, F::ContentWarning, F::ILoveSpam, F::ReplyPingControl, F::SilenceUsers, F::OnePingPerDM]),
-    ("MESSAGE_UPDATE", &[F::DiscordHardened, F::ClientSideBlock, F::WhitelistedEmojis, F::StickerBlocker, F::ContentWarning, F::ILoveSpam]),
+    ("MESSAGE_CREATE", &[F::DiscordHardened, F::ClientSideBlock, F::WhitelistedEmojis, F::StickerBlocker, F::ContentWarning, F::ILoveSpam, F::ReplyPingControl, F::SilenceUsers, F::OnePingPerDM, F::ImageLink, F::FixImagesQuality]),
+    ("MESSAGE_UPDATE", &[F::DiscordHardened, F::ClientSideBlock, F::WhitelistedEmojis, F::StickerBlocker, F::ContentWarning, F::ILoveSpam, F::ImageLink, F::FixImagesQuality]),
+    ("READY", &[F::CleanChannelName, F::ShowResourceChannels, F::OverrideForumDefaults, F::NoPushToTalk, F::HideModeratorTwoFactor, F::ServerBadges, F::HideServers, F::NoNitroUpsell]),
+    ("GUILD_CREATE", SERVERS),
+    ("GUILD_UPDATE", &[F::HideModeratorTwoFactor, F::ServerBadges]),
+    ("CHANNEL_CREATE", CHANNELS),
+    ("CHANNEL_UPDATE", CHANNELS),
+    ("GUILD_ROLE_CREATE", &[F::NoPushToTalk]),
+    ("GUILD_ROLE_UPDATE", &[F::NoPushToTalk]),
+    ("USER_UPDATE", &[F::NoNitroUpsell]),
+    ("PRESENCE_UPDATE", &[F::ShowSongName]),
+    ("GUILD_MEMBER_LIST_UPDATE", &[F::ShowSongName]),
+    ("VOICE_STATE_UPDATE", &[F::DisableCameras]),
 ];
 /// Which plugins have a settings tab of their own, where the runtime has one for them.
 pub const TABS: &[F] = &[F::SendTrail, F::ProfileSets, F::DiscordHardened, F::OSINTToolkit, F::MutualScanner, F::PresenceLab];
 /// Which features change messages loaded from history.
-pub const HISTORY: &[F] = &[F::DiscordHardened, F::ClientSideBlock, F::WhitelistedEmojis, F::StickerBlocker, F::ContentWarning, F::ILoveSpam];
+pub const HISTORY: &[F] = &[F::ImageLink, F::FixImagesQuality, F::DiscordHardened, F::ClientSideBlock, F::WhitelistedEmojis, F::StickerBlocker, F::ContentWarning, F::ILoveSpam];
 pub const PRESENCE: &[F] = &[F::IgnoreActivities, F::RPCEditor, F::CustomRPC, F::IdleAutoRestart, F::SteamStatusSync, F::NoRPC];
 /// Which features change what the client says about its own place in a call.
 pub const CALLS: &[F] = &[F::FakeMuteAndDeafen];
@@ -58,6 +80,7 @@ pub const CALLS: &[F] = &[F::FakeMuteAndDeafen];
 pub const CLOCK: &[F] = &[
     F::ScheduledMessages, F::StatusCycler, F::ClanSwitcher, F::IdleAutoRestart, F::VoiceStats, F::KeepCurrentChannel, F::RecentDMSwitcher, F::ScamLinkDetector,
     F::CustomStatusTimeouts, F::MusicRichPresence, F::RichPresence,
+    F::CleanChannelName, F::ShowResourceChannels, F::OverrideForumDefaults, F::NoPushToTalk, F::HideModeratorTwoFactor, F::ServerBadges, F::DraftNavigator, F::DiscordLock,
 ];
 
 /// Features that need the message box's hook.
@@ -98,6 +121,7 @@ pub const PLACES: &[(F, &str)] = &[
     (F::Ghosted, "member-name"),
     (F::MessagePeek, "member-name"),
     (F::TypingFriends, "member-name"),
+    (F::BetterActivities, "member-name"),
     (F::UnreadCountBadge, "channel-end"),
     (F::ChannelBadges, "channel-end"),
 ];
@@ -149,6 +173,8 @@ pub const MESSAGE: &[Row] = &[
     row(F::ReactionTimestamps, "Reaction Times", "MagnifyingGlass"),
     row(F::StickerBlocker, "Block Sticker", "EyeSlash"),
     row(F::TriviaAI, "Answer With AI", "MagnifyingGlass"),
+    row(F::BetterForwards, "Forward as a Copy…", "Reply"),
+    row(F::PictureInPicture, "Picture in Picture", "ScreenArrow"),
     row(F::OpenInMpv, "Play in mpv", "ScreenArrow"),
     row(F::FileUpload, "Upload to File Host", "BrowserLink"),
     row(F::VoiceMessageTranscriber, "Transcribe", "Pencil"),
@@ -163,6 +189,9 @@ pub const USER: &[Row] = &[
     row(F::VoiceStats, "Time in Voice", "MagnifyingGlass"),
     row(F::FollowVoiceUser, "Follow in Voice, or Stop", "ScreenArrow"),
     row(F::FriendTags, "Tags…", "Pencil"),
+    row(F::Dragify, "Put in Message Box", "At"),
+    row(F::BetterRoleDot, "Copy Role Color", "Copy"),
+    row(F::USRBG, "Show USRBG Banner", "MagnifyingGlass"),
     row(F::CopyUserMention, "Copy Mention", "At"),
     row(F::CopyProfileColors, "Copy Profile Colors", "Copy"),
     row(F::CopyStatusUrls, "Copy Status Link", "BrowserLink"),
@@ -179,6 +208,9 @@ pub const USER: &[Row] = &[
 
 pub const CHANNEL: &[Row] = &[
     row(F::ChannelTabs, "Pin or Unpin Tab", "Pin"),
+    row(F::SidebarChat, "Open in a Small Window", "ScreenArrow"),
+    row(F::Dragify, "Put in Message Box", "At"),
+    row(F::CleanChannelName, "Keep Original Name, or Clean It", "Pencil"),
     row(F::JumpTo, "Go to Start", "ScreenArrow"),
     row(F::LastActive, "Go to My Last Message", "ScreenArrow"),
     row(F::WaitForSlot, "Tell Me When There's Room", "At"),
@@ -189,6 +221,9 @@ pub const CHANNEL: &[Row] = &[
 
 pub const GUILD: &[Row] = &[
     row(F::ServerInfo, "Server Info", "Id"),
+    row(F::Dragify, "Put an Invite in Message Box", "At"),
+    row(F::HideServers, "Hide Server", "EyeSlash"),
+    with_rows(F::ServerBadges, "Server Badge", "Id", &["None", "Verified", "Partnered", "Both"]),
     row(F::BoostCounts, "Show Boosters", "MagnifyingGlass"),
     row(F::InRole, "Who Has a Role…", "MagnifyingGlass"),
     row(F::ShowHiddenChannels, "Hidden Channels", "EyeSlash"),
@@ -199,11 +234,11 @@ pub const GUILD: &[Row] = &[
 ];
 
 /// Which plugins change or stop requests on their way to Discord.
-pub const REQUESTS: &[F] = &[F::StickerPaste, F::FixFileExtensions, F::Securecord, F::SilentGroupCall, F::InviteDefaults, F::CustomStreamPreview];
+pub const REQUESTS: &[F] = &[F::StickerPaste, F::FixFileExtensions, F::Securecord, F::SilentGroupCall, F::InviteDefaults, F::CustomStreamPreview, F::MessageFetchTimer];
 /// Which plugins change profiles as they come.
 pub const WORN: &[F] = &[F::BadgeSelector];
 /// Which plugins read Discord's answers.
-pub const ANSWERS: &[F] = &[F::RelationshipNotifier, F::UserMessagesPronouns];
+pub const ANSWERS: &[F] = &[F::RelationshipNotifier, F::UserMessagesPronouns, F::MessageFetchTimer];
 
 /// Which plugins ask for the web. The first ones fetch from it, the next open or show its links, and
 /// the last send on text that may hold a link, which Sunbird stops without the permission.
@@ -212,6 +247,7 @@ pub const WEB: &[F] = &[
     F::ThemeLibrary, F::ZipPreview, F::OSINTToolkit, F::MusicRichPresence, F::RichPresence, F::TriviaAI, F::MoreStickers, F::XSOverlay, F::FileUpload, F::VoiceMessageTranscriber,
     F::CustomFolderIcons, F::CustomRPC, F::HopOn, F::ReplaceGoogleSearch, F::ShowConnections, F::SongLink,
     F::ContentWarning, F::DuplicateCategory, F::EmbeddedURLs, F::MessageBurst, F::ProfileSets, F::RepeatMessages, F::RevealAllSpoilers, F::ScheduledMessages, F::Securecord, F::SedEnhanced,
+    F::BetterForwards, F::Dragify, F::SidebarChat, F::USRBG, F::SekaiStickers, F::ImageLink, F::DragFavoriteEmotes,
     F::ShowMessageEmbeds, F::SilentDelete, F::SilentEdit, F::SplitLargeMessages,
 ];
 
@@ -221,7 +257,8 @@ pub const PRESSED: &[F] = &[
     F::Timezones, F::ShowConnections, F::MutualGroupDMs, F::GitHubRepos, F::ServerInfo, F::BoostCounts, F::InRole, F::ScheduledMessages, F::SendTrail, F::IRememberYou,
     F::VoiceChannelLog, F::WhoReacted, F::ShowHiddenChannels, F::BetterMutualServers, F::SortFriends, F::ImplicitRelationships, F::BetterBlockedUsers,
     F::ProfileSets, F::DiscordHardened, F::OSINTToolkit, F::MutualScanner, F::PresenceLab, F::ExitSounds, F::ServerSearch, F::CommandPalette, F::MusicControls, F::FriendTags,
-    F::BadgeSelector, F::MoreStickers,
+    F::BadgeSelector, F::MoreStickers, F::SidebarChat, F::IllegalcordDynamicIsland, F::DraftNavigator, F::FrequentQuickSwitcher, F::DragFavoriteEmotes, F::HideServers, F::USRBG, F::IconViewer,
+    F::IllegalcordTutorial, F::SekaiStickers, F::SoundPad,
 ];
 
 /// Whether `feature` listens to any of `events`.
@@ -282,4 +319,15 @@ pub const COMMANDS: &[(F, u32, &str, &str, &[(&str, &str, Given)])] = &[
     (F::MoreStickers, 21, "sticker-add", "Add a sticker pack from LINE's store", &[("link", "Its link at store.line.me", Given::Text)]),
     (F::PrivateSearchBrowser, 22, "private-search", "Open a private search engine in a private window", &[]),
     (F::DiscordCleaner, 23, "clean-logs", "Delete Discord's log files older than a day", &[]),
+    (F::HideServers, 24, "hidden-servers", "The servers you hide", &[]),
+    (F::DraftNavigator, 25, "drafts", "What you typed and didn't send", &[("search", "Part of the words or the channel's name", Given::Hint)]),
+    (F::FrequentQuickSwitcher, 26, "frequent", "The channels you use most", &[("search", "Part of a channel's name", Given::Hint)]),
+    (F::DragFavoriteEmotes, 27, "favorite-emojis", "Change the order of your favorite emojis", &[]),
+    (F::IconViewer, 28, "icons", "Discord's own icons", &[("search", "Part of an icon's name", Given::Hint)]),
+    (F::IllegalcordTutorial, 29, "tutorial", "How to use Legalcord", &[]),
+    (F::SekaiStickers, 30, "sekai", "Send a Sekai sticker with your own words", &[("character", "Like Airi 01. /sekai-characters shows them", Given::Text), ("text", "The words on it", Given::Hint)]),
+    (F::SekaiStickers, 31, "sekai-characters", "The characters /sekai knows", &[("search", "Part of a name", Given::Hint)]),
+    (F::SoundPad, 33, "soundpad", "Play one of your sound files", &[]),
+    (F::DiscordLock, 34, "lock", "Lock Discord until your password is typed", &[]),
+    (F::IllegalcordDynamicIsland, 32, "island", "Bring the island back after closing it", &[]),
 ];

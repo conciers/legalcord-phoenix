@@ -104,12 +104,11 @@ impl Progress {
    }
 }
 
-/// The build the channel's `discord.json` at `pins` pins for `platform`, then
+/// The build the `discord.json` in `pins` pins for `platform`, then
 /// the newest on each of Discord's channels whose version isn't listed yet.
 /// Only Discord's own packages for this computer with a SHA-256 are listed.
-pub fn builds(pins: Option<&str>, platform: &str) -> Vec<Build> {
-   let (pins, latest) = thread::scope(|scope| {
-      let pinned = scope.spawn(|| crate::http::text(pins?, Duration::from_secs(10)).ok());
+pub fn builds(pins: Option<String>, platform: &str) -> Vec<Build> {
+   let latest = thread::scope(|scope| {
       let latest = CHANNELS.map(|channel| {
          scope.spawn(move || {
             let url = format!(
@@ -118,10 +117,7 @@ pub fn builds(pins: Option<&str>, platform: &str) -> Vec<Build> {
             crate::loaders::latest(&crate::http::text(&url, Duration::from_secs(10)).ok()?)
          })
       });
-      (
-         pinned.join().ok().flatten(),
-         latest.map(|latest| latest.join().ok().flatten()),
-      )
+      latest.map(|latest| latest.join().ok().flatten())
    });
    let found = pins
       .as_deref()

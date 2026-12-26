@@ -28,8 +28,8 @@ fn main() {
     list.push_str("];\n");
     let out = env::var("OUT_DIR").unwrap();
     let dist = folder.parent().unwrap();
-    let (dll, source) = (dist.join("phoenix.dll"), dist.join("source.tar.gz"));
-    for file in [&dll, &source] {
+    let (dll, source, launcher) = (dist.join("phoenix.dll"), dist.join("source.tar.gz"), dist.join("legalcord.exe"));
+    for file in [&dll, &source, &launcher] {
         println!("cargo:rerun-if-changed={}", file.display());
     }
     let bytes = fs::read(&dll).expect("dist/phoenix.dll is there, Legalcord's build of Sunbird's runtime");
@@ -42,6 +42,8 @@ fn main() {
     writeln!(list, "pub const RUNTIME_ID: &str = \"{:08x}\";", hash(&bytes) as u32).unwrap();
     writeln!(list, "const RUNTIME_HASH: u64 = {};", hash(&bytes)).unwrap();
     writeln!(list, "const SOURCE: &[u8] = include_bytes!({:?});", source.display().to_string()).unwrap();
+    assert!(launcher.is_file(), "dist/legalcord.exe is there, which `scripts/client.sh launcher` builds");
+    writeln!(list, "const LAUNCHER: &[u8] = include_bytes!({:?});", launcher.display().to_string()).unwrap();
     fs::write(Path::new(&out).join("plugins.rs"), list).unwrap();
 }
 

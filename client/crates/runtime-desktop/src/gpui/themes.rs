@@ -32,10 +32,6 @@ use phoenix_runtime::{
    SelectEntry,
    Space,
    TextStyle,
-   fetch::{
-      self,
-      Request,
-   },
 };
 use phoenix_themes::{
    Param,
@@ -92,6 +88,7 @@ use crate::{
       Owner,
    },
    mana_theme,
+   theme_links,
 };
 
 /// What the last action did, shown above the themes until the next one.
@@ -176,7 +173,7 @@ fn delete(file: String) {
             })
          }
       };
-      let deleted = import::delete(&looks::themes_dir(), &file);
+      let deleted = theme_links::delete(&looks::themes_dir(), &file);
       drop(opening);
       if forgot.is_err() {
          save_soon();
@@ -193,10 +190,12 @@ fn delete(file: String) {
    });
 }
 
-/// Checks `bytes` imported as `name` and saves them into the themes folder.
-fn save(name: &str, bytes: &[u8]) -> Result<String, String> {
+/// Checks `bytes` imported as `name`, from `url` if they came from a link,
+/// and saves them into the themes folder.
+fn save(name: &str, bytes: &[u8], url: Option<&str>) -> Result<String, String> {
    let theme = import::prepare(name, bytes).map_err(|err| format!("Not imported: {err}"))?;
-   let replaced = import::save(&looks::themes_dir(), &theme).map_err(|err| err.to_string())?;
+   let replaced =
+      theme_links::save(&looks::themes_dir(), &theme, url).map_err(|err| err.to_string())?;
    let verb = if replaced { "Updated" } else { "Imported" };
    Ok(format!("{verb} {}", theme.file))
 }
@@ -208,7 +207,7 @@ fn import_local(name: &str, bytes: &[u8], base_dir: Option<&std::path::Path>) ->
       let hint = name.trim_end_matches(".json");
       icon_packs::install_from_dir(hint, bytes, base_dir).map(|pack| format!("Imported {pack}"))
    } else {
-      save(name, bytes)
+      save(name, bytes, None)
    }
 }
 
@@ -252,27 +251,11 @@ pub(super) fn import_url() {
 }
 
 fn download(url: &str) -> Result<String, String> {
-   if !url.starts_with("https://") && !fetch::local_http(url) {
-      return Err("Links must use https, or http on the local network".to_owned());
-   }
-   let request = Request {
-      url:              url.to_owned(),
-      method:           "GET".to_owned(),
-      headers:          Vec::new(),
-      body:             None,
-      follow_redirects: false,
-   };
-   let response = fetch::send_within(request, |next| {
-      next.starts_with("https://") || fetch::local_http(next)
-   })
-   .map_err(|err| format!("Downloading: {err}"))?;
-   if !(200..300).contains(&response.status) {
-      return Err(format!("Downloading: HTTP {}", response.status));
-   }
-   if phoenix_themes::icon_packs::is_manifest(&response.body) {
-      icon_packs::install_from_url(url, &response.body).map(|pack| format!("Imported {pack}"))
+   let body = theme_links::download(url)?;
+   if phoenix_themes::icon_packs::is_manifest(&body) {
+      icon_packs::install_from_url(url, &body).map(|pack| format!("Imported {pack}"))
    } else {
-      save(url, &response.body)
+      save(url, &body, Some(url))
    }
 }
 
@@ -981,6 +964,18 @@ pub(super) fn render_tab(
       );
       root = b.push_div(root, row);
    }
+   root = b.push_div(root, b.divider());
+
+   root = b.push_div(
+      root,
+      b.switch_row(
+         "sunbird-theme-updates",
+         "Auto-update themes",
+         Some("Check HTTPS links when Discord starts. Locally edited themes stay unchanged."),
+         crate::config::load().update_themes,
+         Action::SetThemeUpdates,
+      ),
+   );
    root = b.push_div(root, b.divider());
 
    let active = looks::active_file();

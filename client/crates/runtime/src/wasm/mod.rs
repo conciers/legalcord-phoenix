@@ -21,7 +21,8 @@ pub mod commands;
 pub mod decorations;
 pub mod endpoint;
 pub mod entities;
-mod files;
+mod database;
+pub mod files;
 pub mod imports;
 pub mod json;
 pub mod pages;
@@ -165,7 +166,7 @@ impl Manifest {
 }
 
 /// One interface a plugin may import, and the grant that allows it.
-const GRANTED: [(&str, Option<Permission>); 26] = [
+const GRANTED: [(&str, Option<Permission>); 27] = [
    ("types", None),
    ("entities", None),
    ("host", None),
@@ -185,6 +186,7 @@ const GRANTED: [(&str, Option<Permission>); 26] = [
    ("discord", Some(Permission::DiscordRead)),
    ("discord-write", Some(Permission::DiscordWrite)),
    ("http", Some(Permission::Http)),
+   ("database", Some(Permission::Database)),
    ("files", Some(Permission::Files)),
    ("messages", Some(Permission::Messages)),
    ("native", Some(Permission::Native)),
@@ -220,7 +222,8 @@ pub struct Guest {
    /// plugin asked to hold it under, if it did.
    hold:     imports::HoldAsk,
    /// While `message-clicked` runs: where the click landed.
-   clicked:  bindings::sunbird::plugin::ui::ClickSpot,
+   clicked:       bindings::sunbird::plugin::ui::ClickSpot,
+   clicked_piece: Option<bindings::sunbird::plugin::ui::ClickedPiece>,
 }
 
 /// A plugin's state that outlives its store across restarts.
@@ -233,6 +236,7 @@ pub struct Shared {
    storage:     PathBuf,
    io:          Mutex<Io>,
    stored:      Arc<Mutex<imports::Stored>>,
+   database:    Mutex<Option<rusqlite::Connection>>,
 }
 
 impl Shared {
@@ -866,6 +870,7 @@ impl Host {
             specs:       Mutex::new(Vec::new()),
             shortcuts:   Mutex::new(Vec::new()),
             chosen:      Mutex::new(chosen),
+            database:    Mutex::default(),
             stored:      imports::stored(&storage),
             storage,
             io:          Mutex::default(),
@@ -879,6 +884,7 @@ impl Host {
       let previous = lock(&self.plugins).insert(name.to_owned(), Arc::clone(&plugin));
       if let Some(previous) = previous {
          previous.stop(Lifecycle::Off);
+         crate::native::cancel_questions(name);
       }
       let Some(pre) = pre else {
          return false;
@@ -907,7 +913,8 @@ impl Host {
          allowed:  Duration::ZERO,
          refused:  None,
          hold:     imports::HoldAsk::Closed,
-         clicked:  bindings::sunbird::plugin::ui::ClickSpot::Message,
+         clicked:       bindings::sunbird::plugin::ui::ClickSpot::Message,
+         clicked_piece: None,
       };
       let mut store = session::store(&self.engine, guest);
       session::arm(&mut store, INSTANTIATE_BUDGET);

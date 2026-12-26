@@ -9,7 +9,7 @@ Illegalcord (456 plugins: Vencord's, Equicord's and its own) ported to Discord P
 Rust client. Phoenix has no JavaScript, so nothing from those mods runs as it is.
 
 ```
-Discord.exe  <- sunbird.exe injects  phoenix.dll (client/, a changed Sunbird 0.8.7)
+Discord.exe  <- legalcord.exe injects  phoenix.dll (client/, a changed Sunbird 0.8.8)
                                        └ loads  <Plugin>.wasm (features/ and plugin/)
 dist/Legalcord Installer.exe (injector/) puts both in place and restarts Discord
 ```
@@ -85,6 +85,10 @@ Read next: [docs/PORTING.md](docs/PORTING.md) for a worked example and the table
 - A plugin can't hook gateway opcodes 2 and 6 (identify and resume), so PlatformSpoofer can't work.
 - A plugin that sends or shows text that may hold a link needs `WEB`, or Sunbird stops it.
 - `REWRITES` only covers new messages. Old ones come from history, so add the plugin to `HISTORY` too.
+- Much of what "changes how Discord draws" only needs other data. `shape.rs` rewrites servers, channels,
+  roles and presences before Discord takes them in. READY, GUILD_CREATE and the UPDATE events all need it.
+- Discord saves what it gets, so a change like that outlives the plugin. Give it the `real` option.
+- READY lists `merged_members` in the same order as `guilds`. Leave a server out of both.
 - What a plugin learns from events is lost when Discord restarts, unless you `keep` it.
 - The harness checks that a plugin holds a hook after it starts. If yours rightly doesn't, add it to
   `bare` in `each()`.
@@ -105,10 +109,14 @@ Read next: [docs/PORTING.md](docs/PORTING.md) for a worked example and the table
 **Installing**
 - If Discord closes twice within a minute of starting, Sunbird starts without plugins. It counts in
   `sunbird/unclean-starts` and clears that after 60 seconds. The installer waits for it.
-- Windows starts Discord through the `Sunbird` value in the Run key. With no DLL named there, plain
-  Sunbird comes back after a restart. The installer sets it, along with the shortcuts and pins.
+- Windows starts Discord through the `Legalcord` value in the Run key. `legalcord.exe --take` sets it,
+  the shortcuts, pins and `discord://` links, and `--give-back` undoes that: `client/crates/inject`.
+- Each Sunbird version is made for the Discord build named in its `web/discord.json`. When Discord
+  updates, take in the new Sunbird, or hooks go missing. `client.sh discord <Discord.exe>` checks them all.
 - To see what really runs, look at which `phoenix.dll` the Discord process has loaded:
   `%LOCALAPPDATA%\Legalcord\` is this one, `%LOCALAPPDATA%\Sunbird\` is plain Sunbird.
+- During that slow first start Discord has no window and can't take a second start. The launcher waits for a
+  window before it hands off (`wait_for_window`), or a plain Discord would take over.
 - A DLL that is in use can be renamed but not replaced.
 
 **Building**
@@ -120,16 +128,14 @@ Read next: [docs/PORTING.md](docs/PORTING.md) for a worked example and the table
 
 ## Where it stands
 
-185 plugins, 68 slash commands and 58 of Sunbird's plugins in the installer. 145 aren't ported: 78 change
-how Discord draws itself, 31 are about the web client, 18 need the microphone, stream or call, and the
-rest have reasons of their own.
+221 plugins, 68 slash commands and 60 of Sunbird's plugins in the installer. 81 aren't ported, most
+because they change how Discord draws itself or need the call's own sound, and 21 have nothing to port
+on Phoenix. PLUGINS.md has the reason for each.
 
 Good next steps:
 - Go through "Partly" in PLUGINS.md and close the gaps.
-- SekaiStickers, the one marked "Not built".
-- Check in a real Discord what the harness can't: ClientIcon, GpuBinder, DiscordCleaner, how the
+- Check in a real Discord what the harness can't: ClientIcon, GpuBinder, DiscordCleaner, DiscordLock,
+  PartyMode, SoundPad, MicLoopbackTester, Equissant, SecretRingToneEnabler, PictureInPicture, how the
   settings tabs look, and how smoothly the Plugins tab scrolls.
 - FileUpload and VoiceMessageTranscriber were only tested against made-up servers.
-- The switch for starting with Windows in Discord's settings sets the Run key back to plain Sunbird, in
-  `set_autostart` in `client/crates/ui-desktop/src/windows.rs`. It should keep Legalcord's DLL.
-- New hooks in `client/` for drawing in more places would open up some of those 78.
+- New hooks in `client/` for drawing in more places would open up some of those 81.

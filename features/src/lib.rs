@@ -14,6 +14,7 @@ mod apps;
 mod calls;
 mod catalog;
 mod extra;
+mod fresh;
 mod live;
 mod looks;
 mod marks;
@@ -23,6 +24,7 @@ mod needs;
 mod net;
 mod pages;
 mod send;
+mod shape;
 mod state;
 mod styles;
 #[cfg(tab)]
@@ -67,6 +69,7 @@ const HISTORY: u32 = 6;
 const PROFILES: u32 = 7;
 const INVITES: u32 = 8;
 const PREVIEWS: u32 = 9;
+const FETCHES: u32 = 10;
 
 // Tags of the shortcuts.
 const EARLIER: u32 = 40_001;
@@ -181,6 +184,12 @@ fn rewire() {
     {
         hooks.push(Box::new(intercept_requests(INVITES, &path(Method::Post, "/channels/", Some("/invites")))));
     }
+    #[cfg(plugin = "MessageFetchTimer")]
+    {
+        let messages = Route { method: Some(Method::Get), endpoint: Endpoint::Named(Api::Messages.name().to_owned()) };
+        hooks.push(Box::new(intercept_requests(FETCHES, &messages)));
+        hooks.push(Box::new(discord::observe(FETCHES, &messages)));
+    }
     #[cfg(plugin = "CustomStreamPreview")]
     {
         hooks.push(Box::new(intercept_requests(PREVIEWS, &path(Method::Post, "/streams/", Some("/preview")))));
@@ -275,8 +284,12 @@ fn commands(hooks: &mut Vec<Box<dyn Any>>) {
 
 /// Everything a feature needs beyond its hooks once it is on.
 async fn wake() {
+    #[cfg(plugin = "HideServers")]
+    fresh::load_hidden();
+    #[cfg(plugin = "DraftNavigator")]
+    fresh::load_drafts();
     rewire();
-    #[cfg(any(plugin = "StreamProofEnhanched", plugin = "Title", plugin = "RamOptimizer", plugin = "KeyboardSounds", plugin = "Snowfall", plugin = "CursorBuddy", plugin = "ClientIcon"))]
+    #[cfg(holds)]
     {
         extra::hold();
     }
@@ -327,6 +340,15 @@ async fn wake() {
     }
     #[cfg(plugin = "ChannelTabs")]
     looks::tabs().await;
+    #[cfg(any(plugin = "LoadingQuotes", plugin = "IllegalcordEasterEgg"))]
+    fresh::quote();
+    #[cfg(plugin = "IllegalcordDynamicIsland")]
+    said(fresh::island());
+    #[cfg(plugin = "IllegalcordTutorial")]
+    if state::kept("toured").is_none() {
+        state::keep("toured", "true");
+        fresh::tutorial();
+    }
     #[cfg(plugin = "CustomFolderIcons")]
     looks::folders().await;
     #[cfg(plugin = "CustomStreamPreview")]
@@ -350,8 +372,8 @@ async fn changed(key: String) {
         F::Securecord if key.ends_with("_password") => later(Job::Prepare),
         #[cfg(any(plugin = "ClientTheme", plugin = "FontLoader"))]
         F::ClientTheme | F::FontLoader => looks::apply(),
-        #[cfg(any(plugin = "Title", plugin = "RamOptimizer", plugin = "KeyboardSounds", plugin = "Snowfall", plugin = "CursorBuddy", plugin = "ClientIcon"))]
-        F::Title | F::RamOptimizer | F::KeyboardSounds | F::Snowfall | F::CursorBuddy | F::ClientIcon => extra::hold(),
+        #[cfg(holds)]
+        _ => extra::hold(),
         #[cfg(plugin = "GpuBinder")]
         F::GpuBinder => said(apps::card()),
         #[cfg(any(plugin = "MusicRichPresence", plugin = "RichPresence"))]
@@ -362,12 +384,17 @@ async fn changed(key: String) {
         F::FakeMuteAndDeafen => said(calls::tell().await),
         #[cfg(plugin = "FavoriteEmojiFirst")]
         F::FavoriteEmojiFirst => rewire(),
+        #[cfg(anew)]
+        _ => shape::again().await,
+        #[cfg(plugin = "IllegalcordDynamicIsland")]
+        F::IllegalcordDynamicIsland => said(fresh::island()),
         #[cfg(plugin = "ChannelTabs")]
         F::ChannelTabs => looks::tabs().await,
         #[cfg(plugin = "CustomFolderIcons")]
         F::CustomFolderIcons => looks::folders().await,
         #[cfg(plugin = "CustomStreamPreview")]
         F::CustomStreamPreview => more::load_preview().await,
+        #[cfg(not(any(anew, holds)))]
         _ => state::redraw(ONLY, None),
     }
 }
@@ -444,6 +471,7 @@ async fn pressed(tag: u32, typed: Option<String>) {
         extra::LEAVE..=extra::NEXT => said(extra::press(tag).await),
         #[cfg(plugin = "ChannelTabs")]
         looks::TABS..pages::TAGS => looks::open_tab(tag - looks::TABS).await,
+        fresh::FIRST..=fresh::LAST => said(fresh::pressed(tag, typed).await),
         _ => {
             if let Some(act) = pages::act(tag) {
                 said(menus::act(act, typed).await);
@@ -477,6 +505,28 @@ async fn command(tag: u32, invocation: &Invocation, place: Place) -> Result<Opti
         _ => String::new(),
     };
     match tag {
+        #[cfg(plugin = "HideServers")]
+        24 => fresh::hidden(),
+        #[cfg(plugin = "DraftNavigator")]
+        25 => fresh::drafts(&text("search")).await,
+        #[cfg(plugin = "FrequentQuickSwitcher")]
+        26 => fresh::frequent(&text("search")).await?,
+        #[cfg(plugin = "DragFavoriteEmotes")]
+        27 => fresh::arrange().await?,
+        #[cfg(plugin = "IconViewer")]
+        28 => fresh::icons(&text("search")),
+        #[cfg(plugin = "IllegalcordTutorial")]
+        29 => fresh::tutorial(),
+        #[cfg(plugin = "SekaiStickers")]
+        30 => fresh::sekai(place.channel.ok_or("No channel is open")?, &text("character"), &text("text")).await?,
+        #[cfg(plugin = "SekaiStickers")]
+        31 => fresh::characters(&text("search")),
+        #[cfg(plugin = "IllegalcordDynamicIsland")]
+        32 => fresh::island()?,
+        #[cfg(plugin = "SoundPad")]
+        33 => fresh::sounds(),
+        #[cfg(plugin = "DiscordLock")]
+        34 => extra::lock_now(),
         #[cfg(plugin = "ScheduledMessages")]
         0 => {
             let channel = place.channel.ok_or("No channel is open")?;

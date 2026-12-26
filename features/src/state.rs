@@ -1,6 +1,6 @@
 //! What the features remember while Discord runs, and small helpers they share.
 
-use std::{any::Any, cell::RefCell, collections::{BTreeSet, HashMap, HashSet}};
+use std::{any::Any, cell::RefCell, collections::{BTreeMap, BTreeSet, HashMap, HashSet}};
 
 use command_core::{reading, rng::Rng, secure::Key};
 
@@ -167,6 +167,16 @@ pub struct State {
     pub visited: Vec<u64>,
     pub quick: (u64, Vec<(u64, bool)>, usize),
     pub key: Option<Key>,
+    /// Servers whose channels were changed since the plugin was on, and whether to hand all of them over again.
+    pub shaped: HashSet<u64>,
+    pub all_anew: bool,
+    pub hidden: BTreeMap<u64, String>,
+    pub drafts: BTreeMap<u64, (u64, String)>,
+    pub floating: crate::fresh::Floating,
+    /// When the client last asked for messages.
+    pub fetching: Option<u64>,
+    /// What people are doing, as icons.
+    pub doing: HashMap<u64, String>,
     /// Keys of messages read, newest first.
     pub keys: Vec<Key>,
 }
@@ -257,6 +267,10 @@ pub fn flag(feature: F, option: &str) -> bool {
         _ => None,
     });
     found.unwrap_or(matches!(kind(feature, option), Some(Kind::Switch(true))))
+}
+
+pub fn has_option(option: &str) -> bool {
+    kind(ONLY, option).is_some()
 }
 
 fn kind(feature: F, option: &str) -> Option<&'static Kind> {
@@ -391,6 +405,12 @@ pub async fn channel(id: u64) -> (String, u64) {
     let found = (word(&json, "name").unwrap_or_else(|| "a call".to_owned()), json.get("type").and_then(|kind| kind.unsigned()).unwrap_or(0));
     with(|state| state.channels.insert(id, found.clone()));
     found
+}
+
+/// The server `id` is in.
+pub async fn channel_guild(channel: u64) -> Option<u64> {
+    let query = format!("SELECT CAST(v AS TEXT) FROM channels WHERE k LIKE '%{channel:020}'");
+    cell(query).await.and_then(|json| Value::parse(&json)).and_then(|json| id(&json, "guild_id"))
 }
 
 /// The other person in a direct message.

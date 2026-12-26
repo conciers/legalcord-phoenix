@@ -156,6 +156,8 @@ fn message(feature: F, id: u64, message: &Message) -> Option<Rendered> {
 fn person(feature: F, user: u64) -> Option<Rendered> {
     let guild = ui::current_place().guild;
     match feature {
+        #[cfg(plugin = "BetterActivities")]
+        F::BetterActivities => beside(with(|state| state.doing.get(&user).cloned())?, MUTED),
         #[cfg(plugin = "ShowBadgesInChat")]
         F::ShowBadgesInChat => {
             let badges = reading::badges(with(|state| state.flags.get(&user).copied())?);

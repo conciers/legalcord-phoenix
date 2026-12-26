@@ -27,7 +27,7 @@ impl Plugin for Port {
     async fn ui_event(tag: u32, event: exports::sunbird::plugin::ui_handler::Event, _place: Place) {
         use exports::sunbird::plugin::ui_handler::Event;
         let typed = match event {
-            Event::Dismissed => return if tag == pages::TAGS { pages::close() },
+            Event::Dismissed => return if tag == pages::TAGS { pages::close() } else { fresh::dismissed(tag) },
             Event::Submit(text) => Some(text),
             Event::Press | Event::Toggled(_) => None,
             _ if tag < pages::TAGS => None,
@@ -101,6 +101,8 @@ impl Plugin for Port {
         if !(200..300).contains(&status) {
             return;
         }
+        #[cfg(plugin = "MessageFetchTimer")]
+        return fresh::fetched();
         if tag == LEAVING {
             menus::left(request.method, &request.path);
         } else if let Some(json) = body.json() {

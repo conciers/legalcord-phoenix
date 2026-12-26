@@ -50,11 +50,13 @@ impl Provider {
 
 /// `name` as the list has it.
 pub(in super::super) fn key(name: &str) -> String {
-   name
+   let key: String = name
       .chars()
       .filter(char::is_ascii_alphanumeric)
       .map(|c| c.to_ascii_lowercase())
-      .collect()
+      .collect();
+   // Illegalcord calls this one "1FA".
+   if key == "hidemoderatortwofactor" { "1fa".to_owned() } else { key }
 }
 
 use Provider::{Equicord as E, Illegalcord as I, Vencord as V};
@@ -183,6 +185,7 @@ mod tests {
       assert_eq!(Provider::of("BetterFolders"), Provider::Vencord);
       assert_eq!(Provider::of("better-folders"), Provider::Vencord);
       assert_eq!(Provider::of("SendTrail"), Provider::Illegalcord);
+      assert_eq!(Provider::of("HideModeratorTwoFactor"), Provider::Illegalcord);
       assert_eq!(Provider::of("ProfileSets"), Provider::Equicord);
       assert_eq!(Provider::of("shader-background"), Provider::Sunbird);
    }

@@ -653,6 +653,11 @@ pub fn mpv(message: &Message) -> Done {
     once(&format!("mpv:{url}"), "mpv isn't installed, or Windows can't find it. It has to be in your PATH")
 }
 
+pub fn pip(message: &Message) -> Done {
+    let url = video(message).ok_or("There is no video of Discord's in it")?;
+    once(&format!("pip:{url}"), "mpv isn't installed, or Windows can't find it. It has to be in your PATH")
+}
+
 pub fn private() -> Done {
     once(&format!("private:{}:{}", option("browser"), option("engine")), "That browser isn't installed. Choose another one in the options")
 }

@@ -108,7 +108,7 @@ Raise the number of plugins in `each()` at the top of that file too.
 
 ```bash
 bash scripts/plugins.sh FlattenCopyServerInfo
-ONLY=apps bash scripts/test-plugins.sh
+ONLY=last bash scripts/test-plugins.sh
 ```
 
 **6. Write it down.** In `pluginlist.py`, take the plugin out of the list that said why it wasn't ported.
@@ -133,11 +133,13 @@ The second writes the "How to use" text the client shows, so people see it after
 | To change your message | `HOOKED` | `send.rs` | `WriteUpperCase` |
 | To react to an event | `NEEDS` | `live.rs` | `VoiceJoinMessages` |
 | To change or drop an event | `REWRITES`, and `HISTORY` for old messages | `live.rs` | `ContentWarning` |
+| To change a server, channel, role or presence before Discord has it | `SHAPES`, `REWRITES`, and `ANEW` for those already loaded | `shape.rs` | `NoPushToTalk` |
+| A small window over Discord | nothing | `fresh.rs` | `SidebarChat` |
 | To draw something | `PLACES` | `marks.rs` | `UnitConverter` |
 | To change your status | `PRESENCE` | `live.rs` | `NoRPC` |
 | To run every so often | `CLOCK` | `live.rs` | `StatusCycler` |
 | To use a website | `WEB` | `apps.rs`, `web::fetch` | `FileUpload` |
-| Something only the client can do | nothing | `extra.rs`, and `client/…/native.rs` | `ClientIcon` |
+| Something only the client can do | nothing | `extra.rs`, `HOLDS` if it lasts, and `client/…/native.rs` | `PartyMode` |
 
 ## Changing the client
 

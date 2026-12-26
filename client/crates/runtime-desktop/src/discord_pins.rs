@@ -179,7 +179,8 @@ pub fn fetch_for(channel: Channel) -> Result<Pins, String> {
          let url = std::env::var(LOCAL_BUILDS).unwrap_or_default();
          phoenix_runtime::fetch::get(&local_url(&url, channel))
       },
-      None => phoenix_runtime::update::discord_builds_of(channel),
+      // Not the newest Sunbird's, which can pin a Discord this one can't run on.
+      None => Ok(include_bytes!("../../../web/discord.json").to_vec()),
    }
    .map_err(|err| err.to_string())?;
    Pins::parse(&body)

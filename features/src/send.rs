@@ -199,6 +199,11 @@ pub fn prepare() {
 /// What a request that posts or edits a message, or asks for a place to upload to, goes out as.
 pub fn request(method: Method, path: &str, body: &Body) -> Verdict {
     let path = path.split('?').next().unwrap_or(path);
+    #[cfg(plugin = "MessageFetchTimer")]
+    {
+        with(|state| state.fetching = Some(crate::sunbird::plugin::host::now()));
+        return Verdict::Keep;
+    }
     if path.ends_with("/call/ring") {
         return if is!(SilentGroupCall) && matches!(method, Method::Post) { Verdict::Drop } else { Verdict::Keep };
     }

@@ -6,7 +6,7 @@ import re
 import sys
 
 # Those whose source isn't in Sunbird's own repository, so the installer can't carry them.
-CATALOG = "fakenitro gif-provider-switcher mention-avatars permissions-viewer reviewdb role-color-everywhere show-all-message-buttons keyword-notify".split()
+CATALOG = "voice-message-button clip-upload fakenitro gif-provider-switcher mention-avatars permissions-viewer reviewdb role-color-everywhere show-all-message-buttons keyword-notify".split()
 SUNBIRD = {}
 for line in """
 AlwaysExpandRoles always-expand-roles
@@ -79,6 +79,8 @@ Questify questify
 StreamingCodecDisabler stream-codec-selector
 DisableAnimations no-animations
 SpotifyCrack spotify-tweaks
+VoiceMessages voice-message-button
+ClipUpload clip-upload
 """.split("\n"):
     if line:
         name, plugin = line.split()
@@ -98,6 +100,12 @@ COMMANDS = {
 
 # Covered in part, by which piece, and what is missing.
 PARTLY = {
+    'ConfigEditor': 'The Backup & Restore tab exports and imports all settings as a file you can edit',
+    'ElementHighlighter': "The DevTools' Elements tab outlines what you point at",
+    'CrashHandler': 'After Discord closes twice while starting, it starts once without plugins',
+    'CrashHandlerEnhanced': 'After Discord closes twice while starting, it starts once without plugins',
+    'GhostClient': '`StreamProofEnhanched`: hidden from screenshots and streams, not from the taskbar',
+    'ShowHiddenThings': "Sunbird's `show-timeout-duration`: timeouts only",
     "MessageClickActions": "Sunbird's `taptap`: double click only",
     "EditUsers": "Sunbird's `edit-users`: names, not pictures",
     "SuperReactionTweaks": "Sunbird's `always-super`: the default, not the limit",
@@ -144,28 +152,32 @@ PARTLY = {
 del PARTLY["ViewRaw"], PARTLY["ScreenRecorder"]
 
 NOT = {
-    "It fixes or extends the web or Electron client, which Phoenix isn't": """WebRichPresence ConsoleJanitor ConsoleShortcuts CrashHandler DevCompanion F8Break
-        DisableDeepLinks NoDevtoolsWarning ReactErrorDecoder StartupTimings ThemeAttributes WebContextMenus WebKeybinds WebPWA WebScreenShare WebScreenShareFixes
-        ElementHighlighter EquibopStreamFixes EquicordHelper WebpackTarball ConsoleCleaner CrashHandlerEnhanced
-        PhilsPluginLibrary GhostClient SearchFix NoSystemBadge NoMiddleClickPaste IconViewer DiscordDevBanner BetterCommands MultiInstance""",
-    "It serves the mod itself, and Legalcord has its own settings, updates and plugin list": """        IllegalcordTutorial NightcordPort ConfigEditor LegalWarnings IllegalcordEasterEgg""",
-    "It changes how Discord draws or lays out its own interface, which Legalcord's plugins can't": """AccountPanelServerProfile AddAttachments AlwaysAnimate BetterGifPicker BetterRoleDot
-        BetterSearch BetterSettings BetterUploadButton ColorSighted Decor DontRoundMyTimestamps FixCodeblockGap FixImagesQuality FullSearchContext ImageLink LoadingQuotes
-        MutedServersActivityBadge NoMaskedUrlPaste NoMosaic NoOnboardingDelay NoServerEmojis NoTypingAnimation NoUnblockToJump OverrideForumDefaults PermissionFreeWill
-        PictureInPicture ShikiCodeblocks ShowHiddenThings StreamerModeOn TypingTweaks UnlockedAvatarZoom USRBG ValidReply AdvancedPermissions AlwaysExpandProfiles
-        BannersEverywhere BetterActivities BetterAudioPlayer BetterBackreading BetterBanReasons BetterForwards BetterImageEditor CleanChannelName CleanerChannelGroups
-        DraftNavigator DragFavoriteEmotes Dragify EquiTweaks Equissant FrequentQuickSwitcher FullVCPFP
-        HideServers UserPFP MediaPlaybackSpeed MessageFetchTimer NoNitroUpsell NoRoleHeaders PartyMode RemixRevived         ShowResourceChannels ShowSongName SidebarChat SongSpotlight StopAutoUnread TidalEmbeds UnlimitedAccounts VCPanelSettings 
-        VoiceMessagesInBackground WigglyText 1FA DiscordLock FastGifPicker IllegalcordDynamicIsland ServerBadges         ExpandedWidgets AlwaysTrust BetterYouTubeEmbeds FixSpotifyEmbeds""",
-    "It needs the microphone, camera, stream or call itself, which Legalcord's plugins can't reach": """VoiceMessages VolumeBooster AltKrispSwitch BlockKrisp ClipsEnhancements DisableCameras
-        LimitlessScreenshare MicLoopbackTester NeverPausePreviews NoPushToTalk ToggleVideoBind SoundPad BetterMicrophone
+    "It fixes or extends the web or Electron client, which Phoenix isn't": """
+
+
+        PhilsPluginLibrary  SearchFix NoSystemBadge NoMiddleClickPaste  DiscordDevBanner BetterCommands MultiInstance""",
+    "It serves the mod itself, and Legalcord has its own settings, updates and plugin list": """            """,
+    "It changes how Discord draws or lays out its own interface, which Legalcord's plugins can't": """AccountPanelServerProfile AddAttachments AlwaysAnimate BetterGifPicker
+        BetterSearch BetterSettings BetterUploadButton ColorSighted Decor DontRoundMyTimestamps FixCodeblockGap  FullSearchContext
+        MutedServersActivityBadge NoMaskedUrlPaste NoMosaic NoOnboardingDelay NoServerEmojis NoTypingAnimation NoUnblockToJump  PermissionFreeWill
+         ShikiCodeblocks  StreamerModeOn TypingTweaks UnlockedAvatarZoom  ValidReply AdvancedPermissions AlwaysExpandProfiles
+        BannersEverywhere  BetterAudioPlayer BetterBackreading BetterBanReasons  BetterImageEditor  CleanerChannelGroups
+           EquiTweaks   FullVCPFP
+         UserPFP MediaPlaybackSpeed   NoRoleHeaders  RemixRevived            SongSpotlight StopAutoUnread TidalEmbeds UnlimitedAccounts VCPanelSettings
+        VoiceMessagesInBackground WigglyText   FastGifPicker           ExpandedWidgets AlwaysTrust BetterYouTubeEmbeds FixSpotifyEmbeds""",
+    "It needs the microphone, camera, stream or call itself, which Legalcord's plugins can't reach": """ VolumeBooster AltKrispSwitch BlockKrisp ClipsEnhancements
+          NeverPausePreviews  ToggleVideoBind  BetterMicrophone
         BetterScreenshare StereoInstaller StereoScreenshareAudio WebRTCLeakPrevent ScreenRecorder""",
-    "It plays sounds of its own, which Legalcord's plugins can't": "SecretRingToneEnabler",
-    "It needs files, programs or connections on your computer, which plugins can't reach": """AutoZipper ClipUpload LoginWithQR         OrbolayBridge AnonLi CustomDNS FloeP2PService SecureZipper """,
+    "It plays sounds of its own, which Legalcord's plugins can't": "",
+    "It needs files, programs or connections on your computer, which plugins can't reach": """AutoZipper  LoginWithQR         OrbolayBridge AnonLi CustomDNS FloeP2PService SecureZipper """,
     "It keeps your status in step with another service, and a plugin can only change a status Discord is already sending": """SoundcloudRPC YMusicSync
         PlatformSpoofer""",
     "It changes the web client's queue of messages to send, which Phoenix has nothing like that a plugin can reach": "DontLimitMe",
-    "Possible in part, but I didn't build it": "SekaiStickers ",
+}
+# There is nothing to port: Phoenix has it, or the thing they work on doesn't exist there.
+NEEDLESS = {
+    "It gives the web client what the desktop app has, or repairs the web client itself": """WebRichPresence DisableDeepLinks NoDevtoolsWarning WebContextMenus WebKeybinds WebPWA WebScreenShare WebScreenShareFixes EquibopStreamFixes WebpackTarball ConsoleJanitor ConsoleShortcuts ConsoleCleaner ReactErrorDecoder DevCompanion F8Break ThemeAttributes StartupTimings EquicordHelper""",
+    "It marks or warns of other plugins in Illegalcord's own settings. Each card and description here says that": """NightcordPort LegalWarnings""",
 }
 DECLINED = {
     "It watches or profiles other people without their knowing": "Stalker Surveillance",
@@ -180,6 +192,7 @@ def names(text):
 
 
 NOTES = {name: ("Not ported" if "didn't" not in why else "Not built", why) for why, all in NOT.items() for name in names(all)}
+NOTES |= {name: ("Not needed", why) for why, all in NEEDLESS.items() for name in names(all)}
 NOTES |= {name: ("Declined", why) for why, all in DECLINED.items() for name in names(all)}
 NOTES |= {name: ("Sunbird", note) for name, note in SUNBIRD.items()}
 NOTES |= {name: ("Commands", note) for name, note in COMMANDS.items()}
@@ -194,7 +207,8 @@ for line in open(sys.argv[1], encoding="utf-8"):
     if "|" not in line:
         continue
     name = line.split("|")[0][2:]
-    key = name.lower().replace("-", "")
+    # A name in Rust can't start with a digit.
+    key = {"1FA": "hidemoderatortwofactor"}.get(name) or name.lower().replace("-", "")
     if key in FEATURES:
         rows[name] = ("Plugin", FEATURES.pop(key))
     else:
@@ -213,6 +227,7 @@ MEANS = {
     "Commands": "Rebuilt here, as slash commands in the plugin MoreCommands",
     "Sunbird": "One of Sunbird's own plugins does this already",
     "Partly": "Something here or in Sunbird does part of it",
+    "Not needed": "There is nothing to port, as Phoenix is a desktop app without a web page inside",
     "Not ported": "Phoenix or Sunbird gives a plugin no way to do it that I found",
     "Not built": "Could be done in part, but isn't",
     "Declined": "Left out on purpose",

@@ -67,7 +67,8 @@ struct ShellLink {
       unsafe extern "system" fn(*mut c_void, *mut u16, i32, *mut c_void, u32) -> i32,
    _ids:            [usize; 3],
    set_description: SetText,
-   _working_dir:    [usize; 3],
+   _working_dir:    [usize; 2],
+   get_arguments:   unsafe extern "system" fn(*mut c_void, *mut u16, i32) -> i32,
    set_arguments:   SetText,
    _hotkey_show:    [usize; 4],
    get_icon:        unsafe extern "system" fn(*mut c_void, *mut u16, i32, *mut i32) -> i32,
@@ -218,10 +219,10 @@ pub fn sync(app: &Path, launcher: &Path, remove: bool) -> misstep::Result<()> {
    let programs = known_folder(&FOLDER_PROGRAMS)?;
    let desktop = known_folder(&FOLDER_DESKTOP)?;
    let links = [
-      (programs.join("Sunbird.lnk"), "", "Discord with Sunbird"),
-      (desktop.join("Sunbird.lnk"), "", "Discord with Sunbird"),
+      (programs.join("Legalcord.lnk"), "", "Discord with Legalcord"),
+      (desktop.join("Legalcord.lnk"), "", "Discord with Legalcord"),
       (
-         programs.join("Sunbird (access gate only).lnk"),
+         programs.join("Legalcord (access gate only).lnk"),
          "--no-runtime",
          "Discord past the access gate, without plugins",
       ),
@@ -229,7 +230,11 @@ pub fn sync(app: &Path, launcher: &Path, remove: bool) -> misstep::Result<()> {
    let icon = crate::discord::client(app).unwrap_or_else(|| app.join("Discord.exe"));
    if remove {
       for (lnk, ..) in &links {
-         let _ = fs::remove_file(lnk);
+         if let Err(err) = fs::remove_file(lnk)
+            && err.kind() != std::io::ErrorKind::NotFound
+         {
+            return Err(err.into());
+         }
       }
       init_com()?;
       // Back to Discord, since the launcher they start is about to go.
@@ -272,6 +277,51 @@ pub fn route(app: &Path, launcher: &Path) -> misstep::Result<()> {
    Ok(())
 }
 
+/// Points Discord's shortcuts and the ones Sunbird's launcher took at
+/// `launcher`. An older Legalcord ran on Sunbird's launcher, with its DLL as
+/// the argument, so that goes too. Sunbird's own shortcuts start Sunbird.
+pub fn take(app: &Path, sunbird: Option<&Path>, launcher: &Path) -> misstep::Result<()> {
+   route(app, launcher)?;
+   let Some(sunbird) = sunbird else {
+      return Ok(());
+   };
+   for lnk in links()? {
+      let own = lnk
+         .file_name()
+         .and_then(OsStr::to_str)
+         .is_some_and(|name| name.starts_with("Sunbird"));
+      let _ = replace_launcher(&lnk, sunbird, if own { sunbird } else { launcher });
+   }
+   Ok(())
+}
+
+/// Removes Legalcord's shortcuts and points the rest at `target`.
+pub fn give_back(app: &Path, launcher: &Path, target: &Path) -> misstep::Result<()> {
+   sync(app, target, true)?;
+   for lnk in links()? {
+      let _ = replace_launcher(&lnk, launcher, target);
+   }
+   Ok(())
+}
+
+/// Moves `shortcut` from the launcher `from` to `to`, without a DLL argument.
+fn replace_launcher(shortcut: &Path, from: &Path, to: &Path) -> misstep::Result<()> {
+   let shortcut = Shortcut::load(shortcut)?;
+   if !same_path(&shortcut.target, from) {
+      return Ok(());
+   }
+   let args = shortcut.args()?;
+   let with_dll = args.to_lowercase().contains("phoenix.dll");
+   if same_path(from, to) && !with_dll {
+      return Ok(());
+   }
+   shortcut.set_target(to)?;
+   if with_dll {
+      shortcut.set_args("")?;
+   }
+   shortcut.save()
+}
+
 fn init_com() -> misstep::Result<()> {
    // SAFETY: the launcher's only thread, which never initializes COM another
    // way. It stays initialized until the process exits, and a second call
@@ -299,7 +349,7 @@ fn links() -> misstep::Result<Vec<PathBuf>> {
       .collect())
 }
 
-/// Shortcuts that may start Discord. Sunbird's own are left out.
+/// Shortcuts that may start Discord. The mods' own are left out.
 fn discord_links() -> misstep::Result<Vec<PathBuf>> {
    Ok(links()?
       .into_iter()
@@ -307,7 +357,7 @@ fn discord_links() -> misstep::Result<Vec<PathBuf>> {
          !path
             .file_name()
             .and_then(OsStr::to_str)
-            .is_some_and(|name| name.starts_with("Sunbird"))
+            .is_some_and(|name| name.starts_with("Legalcord") || name.starts_with("Sunbird"))
       })
       .collect())
 }
@@ -370,6 +420,27 @@ impl Shortcut {
          link,
          file,
       })
+   }
+
+   fn args(&self) -> misstep::Result<String> {
+      let mut args = [0u16; 1024];
+      // SAFETY: a live `IShellLinkW` and a buffer of the length passed.
+      check(
+         unsafe {
+            (self.link.vtable::<ShellLink>().get_arguments)(self.link.0, args.as_mut_ptr(), 1024)
+         },
+         "GetArguments",
+      )?;
+      Ok(String::from_utf16_lossy(until_nul(&args)))
+   }
+
+   fn set_args(&self, args: &str) -> misstep::Result<()> {
+      let args = wide(args);
+      // SAFETY: a live `IShellLinkW` and a NUL-terminated string.
+      check(
+         unsafe { (self.link.vtable::<ShellLink>().set_arguments)(self.link.0, args.as_ptr()) },
+         "SetArguments",
+      )
    }
 
    fn set_target(&self, target: &Path) -> misstep::Result<()> {

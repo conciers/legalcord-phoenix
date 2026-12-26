@@ -1,4 +1,4 @@
-//! Snow and an animal that follows the pointer, drawn on a see-through window
+//! Snow, confetti and an animal that follows the pointer, drawn on a see-through window
 //! that lies over Discord while it is in front. Clicks go through it.
 
 use std::{
@@ -63,6 +63,7 @@ use super::{
    Hold,
    newest,
    windows::{
+      KEYS,
       in_front,
       ours,
       wide,
@@ -94,16 +95,17 @@ const STEP: Duration = Duration::from_millis(33);
 
 static RUNS: AtomicBool = AtomicBool::new(false);
 
-fn wanted() -> (Option<u32>, Option<Animal>) {
+fn wanted() -> (Option<u32>, Option<Animal>, Option<u8>) {
    (
       newest(|hold| if let Hold::Snow(flakes) = hold { Some(*flakes) } else { None }),
       newest(|hold| if let Hold::Buddy(animal) = hold { Some(*animal) } else { None }),
+      newest(|hold| if let Hold::Party(much) = hold { Some(*much) } else { None }),
    )
 }
 
 /// Starts the overlay when something wants it. It ends by itself.
 pub fn wake() {
-   if wanted() != (None, None) && !RUNS.swap(true, Ordering::AcqRel) {
+   if wanted() != (None, None, None) && !RUNS.swap(true, Ordering::AcqRel) {
       let run = std::thread::Builder::new().name("legalcord-overlay".into()).spawn(|| {
          run();
          RUNS.store(false, Ordering::Release);
@@ -122,6 +124,19 @@ struct Flake {
    fall: f32,
    size: i32,
 }
+
+/// A piece of confetti: where it is, how it moves, its size and color.
+#[derive(Clone, Copy)]
+struct Bit {
+   x:     f32,
+   y:     f32,
+   dx:    f32,
+   dy:    f32,
+   size:  i32,
+   color: usize,
+}
+
+const COLORS: [u32; 6] = [0x00f2_6558, 0x0087_f257, 0x005c_e7fe, 0x009e_45eb, 0x0045_42ed, 0x00ff_c04a];
 
 /// Numbers that look random, which snow is fine with.
 struct Dice(u32);
@@ -170,10 +185,10 @@ fn run() {
    }
    // SAFETY: the window just made, by the thread that owns it.
    unsafe { SetLayeredWindowAttributes(window, CLEAR, 0, LWA_COLORKEY) };
-   let mut scene = Scene { place: None, flakes: Vec::new(), dice: Dice(0x9e37_79b9), animal: (0.0, 0.0), steps: 0 };
+   let mut scene = Scene { place: None, flakes: Vec::new(), dice: Dice(0x9e37_79b9), animal: (0.0, 0.0), steps: 0, bits: Vec::new(), keys: KEYS.load(Ordering::Relaxed) };
    loop {
-      let (snow, animal) = wanted();
-      if (snow, animal) == (None, None) {
+      let (snow, animal, party) = wanted();
+      if (snow, animal, party) == (None, None, None) {
          break;
       }
       // SAFETY: this thread's own queue.
@@ -192,7 +207,7 @@ fn run() {
          std::thread::sleep(Duration::from_millis(250));
          continue;
       };
-      scene.step(window, place, snow.unwrap_or(0), animal);
+      scene.step(window, place, snow.unwrap_or(0), animal, party);
       std::thread::sleep(STEP);
    }
    // SAFETY: this thread's window.
@@ -221,10 +236,13 @@ struct Scene {
    dice:   Dice,
    animal: (f32, f32),
    steps:  u32,
+   bits:   Vec<Bit>,
+   /// Keys the confetti was thrown for.
+   keys:   u32,
 }
 
 impl Scene {
-   fn step(&mut self, window: HWND, place: (i32, i32, i32, i32), snow: u32, animal: Option<Animal>) {
+   fn step(&mut self, window: HWND, place: (i32, i32, i32, i32), snow: u32, animal: Option<Animal>, party: Option<u8>) {
       let (left, top, wide, high) = place;
       let moved = self.place != Some(place);
       if moved {
@@ -248,6 +266,10 @@ impl Scene {
       for flake in &self.flakes {
          clear.fill(on, flake.x as i32 - 1, flake.y as i32 - 1, flake.size + 2, flake.size + 2);
       }
+      for bit in &self.bits {
+         clear.fill(on, bit.x as i32 - 1, bit.y as i32 - 1, bit.size + 2, bit.size + 2);
+      }
+      self.celebrate(on, party, wide, high);
       let (x, y) = (self.animal.0 as i32, self.animal.1 as i32);
       clear.fill(on, x - 2, y - 2, 40, 40);
 
@@ -281,6 +303,38 @@ impl Scene {
       }
       // SAFETY: the DC taken above.
       unsafe { ReleaseDC(window, on) };
+   }
+
+   /// Throws confetti up from where the message box is, for each key since the last step.
+   fn celebrate(&mut self, on: HDC, party: Option<u8>, wide: i32, high: i32) {
+      let now = KEYS.load(Ordering::Relaxed);
+      let pressed = now.wrapping_sub(self.keys).min(4);
+      self.keys = now;
+      if let Some(much) = party.filter(|_| pressed > 0 && self.bits.len() < 300) {
+         let (count, size) = [(5, 8), (8, 7), (15, 12)][usize::from(much.clamp(1, 3) - 1)];
+         let x = wide as f32 * 0.3 + self.dice.roll(wide / 2);
+         for _ in 0..count * pressed {
+            let bit = Bit {
+               x,
+               y: (high - 60) as f32,
+               dx: self.dice.roll(120) / 10.0 - 6.0,
+               dy: -6.0 - self.dice.roll(110) / 10.0,
+               size: size / 2 + self.dice.roll(size) as i32,
+               color: self.dice.roll(COLORS.len() as i32) as usize,
+            };
+            self.bits.push(bit);
+         }
+      }
+      for bit in &mut self.bits {
+         bit.x += bit.dx;
+         bit.y += bit.dy;
+         bit.dy += 0.7;
+      }
+      self.bits.retain(|bit| bit.y < high as f32);
+      let paints = COLORS.map(Paint::new);
+      for bit in &self.bits {
+         paints[bit.color].fill(on, bit.x as i32, bit.y as i32, bit.size, bit.size);
+      }
    }
 
    /// Runs towards the pointer and stops a little below it.

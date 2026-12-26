@@ -22,7 +22,7 @@ Without a command it opens its window.
   start      Start Discord with Legalcord, closing it first when it is open
   status     Show what is installed
 
---discord takes a Discord Phoenix folder other than %LOCALAPPDATA%\\DiscordPhoenix.";
+It finds Discord Phoenix by itself. --discord takes the folder of another one.";
 
 fn run(args: impl Iterator<Item = String>) -> Result<String, String> {
     let (mut args, mut action, mut discord) = (args, None, None);

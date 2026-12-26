@@ -25,6 +25,7 @@ use std::{
 };
 
 use phoenix_runtime::{
+   DecorationHit,
    Gesture,
    HeldKeys,
 };
@@ -93,7 +94,7 @@ thread_local! {
    static PRESSED_ROW: Cell<Option<(usize, u64)>> = const { Cell::new(None) };
    /// The decorator whose drawing the press now bubbling landed on. A row's
    /// listener hears the press after the ones on what the row holds.
-   static PRESSED_DECORATION: Cell<Option<u64>> = const { Cell::new(None) };
+   static PRESSED_DECORATION: Cell<Option<DecorationHit>> = const { Cell::new(None) };
 }
 
 static DECORATION_PRESS_VTBL: RcFnVtbl = RcFnVtbl::zst(decoration_press as *const c_void);
@@ -104,7 +105,7 @@ static DECORATION_PRESS_VTBL: RcFnVtbl = RcFnVtbl::zst(decoration_press as *cons
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct HeaderIcon {
    message: u64,
-   owner:   u64,
+   owner:   DecorationHit,
    /// `x`, `y`, width and height in the window, once painted.
    bounds:  Option<[f32; 4]>,
 }
@@ -124,7 +125,7 @@ const FILL_ALPHA: f32 = 1.0 / 2048.0;
 
 impl HeaderIcons {
    /// The fill for the icon `owner` drew in the header of `message`.
-   fn fill(&mut self, message: u64, owner: u64) -> [f32; 4] {
+   fn fill(&mut self, message: u64, owner: DecorationHit) -> [f32; 4] {
       let known = self
          .list
          .iter()
@@ -177,7 +178,7 @@ impl HeaderIcons {
    }
 
    /// Whose icon in the header of `message` is at `x`, `y`.
-   fn at(&self, message: u64, (x, y): (f32, f32)) -> Option<u64> {
+   fn at(&self, message: u64, (x, y): (f32, f32)) -> Option<DecorationHit> {
       self
          .list
          .iter()
@@ -202,7 +203,7 @@ pub fn wasm_clicks() -> bool {
 
 /// The fill that has a press on the icon wasm decorator `owner` drew in the
 /// header of `message` reach its plugin, while one listens.
-pub fn header_icon_fill(message: u64, owner: Option<u64>) -> Option<[f32; 4]> {
+pub fn header_icon_fill(message: u64, owner: Option<DecorationHit>) -> Option<[f32; 4]> {
    let owner = owner.filter(|_| crate::elements::header_clicks())?;
    HEADER_DRAWN
       .try_with(|icons| icons.borrow_mut().fill(message, owner))
@@ -216,10 +217,11 @@ pub fn quad_painted(color: [f32; 4], bounds: [f32; 4]) {
 
 /// Has a press on `div`, which wasm decorator `owner` drew on a message,
 /// reach that decorator's plugin alone. The listener is zero-sized, so the
-/// id rides in its data pointer, which GPUI never reads or frees.
-pub fn listen_decoration(div: &mut crate::gpui::RawDiv, owner: Option<u64>) {
+/// two 32-bit ids ride in its data pointer, which GPUI never reads or frees.
+pub fn listen_decoration(div: &mut crate::gpui::RawDiv, owner: Option<DecorationHit>) {
    if let Some(owner) = owner.filter(|_| wasm_clicks()) {
-      modal::listen_mouse_down(div, owner as *mut u8, &DECORATION_PRESS_VTBL);
+      let data = (u64::from(owner.piece) << 32) | owner.decorator;
+      modal::listen_mouse_down(div, data as *mut u8, &DECORATION_PRESS_VTBL);
    }
 }
 
@@ -234,7 +236,11 @@ unsafe fn decoration_press(
 ) {
    let _ = std::panic::catch_unwind(|| {
       if phase == modal::PHASE_BUBBLE && modal::hovered(hitbox, window) {
-         PRESSED_DECORATION.set(Some(data as u64));
+         let data = data as u64;
+         PRESSED_DECORATION.set(Some(DecorationHit {
+            decorator: data & u64::from(u32::MAX),
+            piece:     (data >> 32) as u32,
+         }));
       }
    });
 }
@@ -245,9 +251,14 @@ static PRESSED: Mutex<Option<(u64, Instant)>> = Mutex::new(None);
 const HIDE_FOR: Duration = Duration::from_secs(1);
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 
+pub struct Tap {
+   pub item:        String,
+   pub shift_reply: Option<u64>,
+}
+
 struct Pending {
    message: u64,
-   item:    String,
+   tap:     Tap,
    at:      Instant,
    /// The window and app GPUI handed the click, which the menu item's
    /// handler gets.
@@ -257,7 +268,7 @@ struct Pending {
 
 /// A menu item to press, with the window and app to press it with.
 pub struct Press {
-   pub item:   String,
+   pub tap:    Tap,
    pub window: *mut c_void,
    pub app:    *mut c_void,
 }
@@ -298,7 +309,7 @@ fn row_json(message: u64) -> String {
 }
 
 /// Only a plain row click is broadcast to JS and wasm listeners.
-fn clicked(message: u64, held: Option<HeldKeys>, decorator: Option<u64>) -> bool {
+fn clicked(message: u64, held: Option<HeldKeys>, decorator: Option<DecorationHit>) -> bool {
    let js = decorator.is_none()
       && CLICKS.load(Ordering::Acquire)
       && phoenix_runtime::engine()
@@ -309,15 +320,23 @@ fn clicked(message: u64, held: Option<HeldKeys>, decorator: Option<u64>) -> bool
 }
 
 /// The menu item a wasm plugin picks for a double click on `message`.
-fn wasm_item(message: u64, modifiers: phoenix_runtime::TapModifiers) -> Option<String> {
+fn wasm_item(message: u64, modifiers: phoenix_runtime::TapModifiers) -> Option<Tap> {
    if !WASM_ACTIVE.load(Ordering::Acquire) {
       return None;
    }
-   let item = match phoenix_runtime::wasm_double_tap(&row_json(message), Some(modifiers))? {
+   let tap = phoenix_runtime::wasm::actions::double_tapped_with_shift(
+      &row_json(message),
+      Some(modifiers),
+   )?;
+   let item = match tap.gesture {
       Gesture::Reply => "reply",
       Gesture::Edit => "edit",
    };
-   Some(item.to_owned())
+   Some(Tap {
+      item:        item.to_owned(),
+      shift_reply: (cfg!(all(x86_desktop, target_os = "linux")) && tap.consume_shift)
+         .then_some(message),
+   })
 }
 
 /// Wraps the row `MessageRow::render` returned in `sret` in a div that
@@ -359,7 +378,7 @@ pub fn take_press(message: u64) -> Option<Press> {
    }
    pending.take().map(|held| {
       Press {
-         item:   held.item,
+         tap:    held.tap,
          window: held.window as *mut c_void,
          app:    held.app as *mut c_void,
       }
@@ -400,6 +419,10 @@ pub mod pane {
          Mutex,
          OnceLock,
          PoisonError,
+         atomic::{
+            AtomicUsize,
+            Ordering,
+         },
       },
    };
    #[cfg(any(x86_desktop, target_os = "macos"))]
@@ -422,11 +445,23 @@ pub mod pane {
    /// How much of the list's frame to search for the pane's handle.
    const FRAME: usize = 0x1000;
    const MAX_ROWS: usize = 4096;
+   /// Channels whose pane is kept, more than anyone has open.
+   #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
+   const MAX_CHANNELS: usize = 64;
+   /// How far into a row's frame its pane's handle was last found.
+   static HANDLE_AT: AtomicUsize = AtomicUsize::new(0);
 
    type CommandFn =
       unsafe extern "C" fn(*const Handle, *const *mut u8, *const u64, *const c_void) -> usize;
 
    static COMMANDS: OnceLock<PaneCommands> = OnceLock::new();
+   /// The pane each drawn channel is in.
+   #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
+   static SHOWN: LazyLock<Mutex<HashMap<u64, Handle>>> =
+      LazyLock::new(|| Mutex::new(HashMap::new()));
+   /// The handler that opens the voice message recorder in a channel.
+   #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
+   static RECORD_VOICE: OnceLock<usize> = OnceLock::new();
    /// The pane each drawn message's row belongs to.
    static PANES: LazyLock<Mutex<HashMap<u64, Handle>>> =
       LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -441,9 +476,16 @@ pub mod pane {
 
    #[cfg(any(x86_desktop, target_os = "macos"))]
    struct Queued {
-      message: u64,
-      gesture: Gesture,
+      command: Command,
       at:      Instant,
+   }
+
+   #[cfg(any(x86_desktop, target_os = "macos"))]
+   #[derive(Clone, Copy)]
+   enum Command {
+      Gesture { message: u64, gesture: Gesture },
+      #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
+      RecordVoice { channel: u64 },
    }
 
    pub fn install(ix: &crate::located::LazyIndex<'_>) {
@@ -452,6 +494,13 @@ pub mod pane {
             let _ = COMMANDS.set(found);
          },
          Err(err) => log::warn!("double click: {err}, replies and edits open the menu"),
+      }
+      #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
+      match crate::located::RECORD_VOICE.get(ix) {
+         Ok(found) => {
+            let _ = RECORD_VOICE.set(found);
+         },
+         Err(err) => log::warn!("voice messages: {err}, plugins can't open the recorder"),
       }
    }
 
@@ -467,17 +516,22 @@ pub mod pane {
       if message == 0 {
          return;
       }
-      let mut panes = PANES.lock().unwrap_or_else(PoisonError::into_inner);
-      if panes.contains_key(&message) {
-         return;
-      }
       let found = |frame: usize| -> Option<Handle> {
+         // Every row's frame has the handle in one place, so it is looked for
+         // there first. A row drawn again can be in a new pane.
+         let known = HANDLE_AT.load(Ordering::Relaxed);
+         let there = phoenix_hook::x86::read_memory(frame + known, HANDLE)
+            .filter(|bytes| bytes.get(TYPE_AT..HANDLE) == Some(&commands.pane_type[..]));
+         if let Some(bytes) = there {
+            return Handle::try_from(&bytes[..]).ok();
+         }
          // A checked read, since how far the frame reaches is not known.
          let bytes = phoenix_hook::x86::read_memory(frame, FRAME)?;
          let at = bytes
             .windows(16)
             .position(|window| window == commands.pane_type)?
             .checked_sub(TYPE_AT)?;
+         HANDLE_AT.store(at, Ordering::Relaxed);
          Handle::try_from(bytes.get(at..at + HANDLE)?).ok()
       };
       let Some(handle) = frames
@@ -485,9 +539,15 @@ pub mod pane {
          .filter(|&&frame| frame != 0)
          .find_map(|&frame| found(frame))
       else {
+         // The pane of an earlier draw may be gone.
+         PANES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&message);
          return;
       };
-      if panes.len() >= MAX_ROWS {
+      let mut panes = PANES.lock().unwrap_or_else(PoisonError::into_inner);
+      if panes.len() >= MAX_ROWS && !panes.contains_key(&message) {
          panes.clear();
       }
       panes.insert(message, handle);
@@ -507,12 +567,67 @@ pub mod pane {
       {
          return Err(UiRefusal::Failed);
       }
+      wait_for_input(Command::Gesture { message, gesture });
+      Ok(())
+   }
+
+   /// Queues opening the voice message recorder in `channel` for the next
+   /// input, as [`queue`] does a gesture.
+   #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
+   pub fn queue_voice(channel: u64) -> Result<(), UiRefusal> {
+      if !crate::gpui_shortcuts::ready()
+         || COMMANDS.get().is_none()
+         || RECORD_VOICE.get().is_none()
+      {
+         return Err(UiRefusal::NotFoundInThisBuild);
+      }
+      if pane_of(channel).is_none() {
+         return Err(UiRefusal::Failed);
+      }
+      wait_for_input(Command::RecordVoice { channel });
+      Ok(())
+   }
+
+   #[cfg(any(x86_desktop, target_os = "macos"))]
+   fn wait_for_input(command: Command) {
       *QUEUED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Queued {
-         message,
-         gesture,
+         command,
          at: Instant::now(),
       });
-      Ok(())
+   }
+
+   /// Notes that the pane which draws `message` shows `channel`.
+   #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
+   pub fn note_channel(message: u64, channel: u64) {
+      if RECORD_VOICE.get().is_none() {
+         return;
+      }
+      let pane = PANES
+         .lock()
+         .unwrap_or_else(PoisonError::into_inner)
+         .get(&message)
+         .copied();
+      let Some(pane) = pane else {
+         return;
+      };
+      let mut shown = SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+      if shown.len() >= MAX_CHANNELS
+         && !shown.contains_key(&channel)
+         && let Some(other) = shown.keys().next().copied()
+      {
+         shown.remove(&other);
+      }
+      shown.insert(channel, pane);
+   }
+
+   /// The pane that last drew a message of `channel`.
+   #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
+   fn pane_of(channel: u64) -> Option<Handle> {
+      SHOWN
+         .lock()
+         .unwrap_or_else(PoisonError::into_inner)
+         .get(&channel)
+         .copied()
    }
 
    /// Runs the queued command, from the input dispatch of `window` and `app`
@@ -523,12 +638,24 @@ pub mod pane {
       let Some(queued) = queued.filter(|queued| queued.at.elapsed() <= QUEUED_FOR) else {
          return;
       };
-      let item = match queued.gesture {
-         Gesture::Reply => "reply",
-         Gesture::Edit => "edit",
-      };
-      if !run(item, queued.message, window, app) {
-         log::warn!("start gesture: {} has no pane any more", queued.message);
+      match queued.command {
+         Command::Gesture { message, gesture } => {
+            let item = match gesture {
+               Gesture::Reply => "reply",
+               Gesture::Edit => "edit",
+            };
+            if !run(item, message, window, app) {
+               log::warn!("start gesture: {message} has no pane any more");
+            }
+         },
+         #[cfg(all(x86_desktop, any(windows, target_os = "linux")))]
+         Command::RecordVoice { channel } => {
+            let (Some(&handler), Some(pane)) = (RECORD_VOICE.get(), pane_of(channel)) else {
+               log::warn!("voice messages: {channel} has no pane any more");
+               return;
+            };
+            call(handler, &pane, channel, window, app);
+         },
       }
    }
 
@@ -551,20 +678,25 @@ pub mod pane {
       else {
          return false;
       };
-      // SAFETY: the handler the menu item calls, `(pane, &app, &message,
-      // window)`. It upgrades the pane handle and does nothing once the pane
-      // is gone; `handle` is a copy of the row's, which needs no count of its
-      // own while the call holds its upgrade.
+      call(handler, &handle, message, window, app);
+      true
+   }
+
+   /// Calls a located menu item's `handler` with the message or channel `id`.
+   fn call(handler: usize, pane: &Handle, id: u64, window: *const c_void, app: *mut u8) {
+      // SAFETY: the handler the menu item calls, `(pane, &app, &id, window)`.
+      // It upgrades the pane handle and does nothing once the pane is gone;
+      // `pane` is a copy of the row's, which needs no count of its own while
+      // the call holds its upgrade.
       unsafe {
          let handler = std::mem::transmute::<usize, CommandFn>(handler);
          handler(
-            &raw const handle,
+            std::ptr::from_ref(pane),
             &raw const app,
-            &raw const message,
+            &raw const id,
             window,
          );
       }
-      true
    }
 }
 
@@ -626,13 +758,21 @@ unsafe fn row_press(
       }
       let held = Os::keys_held();
       let modifiers = Os::tap_modifiers();
-      let Some(item) = phoenix_runtime::engine()
+      let Some(tap) = phoenix_runtime::engine()
          .and_then(|engine| crate::js::ui::double_tap(&engine, message, held))
+         .map(|item| {
+            Tap {
+               item,
+               shift_reply: None,
+            }
+         })
          .or_else(|| wasm_item(message, modifiers))
       else {
          return;
       };
-      if pane::run(&item, message, window, app) {
+      if crate::delete_confirm::with_reply(tap.shift_reply, || {
+         pane::run(&tap.item, message, window, app)
+      }) {
          // The chat pane focuses the message box on a press that bubbles up
          // to it, which would take focus straight back from the editor the
          // edit just opened. Discord's menu items run off the pane, so nothing
@@ -643,7 +783,7 @@ unsafe fn row_press(
       }
       *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(Pending {
          message,
-         item,
+         tap,
          at: Instant::now(),
          window: window as usize,
          app: app as usize,
@@ -660,47 +800,65 @@ mod tests {
       HeaderIcons,
    };
 
+   const FIRST: super::DecorationHit = super::DecorationHit {
+      decorator: 7,
+      piece:     0,
+   };
+   const NEXT: super::DecorationHit = super::DecorationHit { piece: 2, ..FIRST };
+
    #[test]
    fn rebuilding_a_row_without_decorators_forgets_its_header_hits() {
       let hit = |id| super::HEADER_DRAWN.with_borrow(|icons| icons.at(id, (5.0, 5.0)));
       super::HEADER_DRAWN.with_borrow_mut(|icons| {
          for id in [1, 2] {
-            let fill = icons.fill(id, 7);
+            let fill = icons.fill(id, FIRST);
             icons.painted(fill, [0.0, 0.0, 16.0, 16.0]);
          }
       });
-      assert_eq!(hit(1), Some(7));
+      assert_eq!(hit(1), Some(FIRST));
       // Without a client there is no GPUI wrapper to build.
       super::wrap_row(std::ptr::null_mut(), 1);
       assert_eq!(hit(1), None);
-      assert_eq!(hit(2), Some(7));
+      assert_eq!(hit(2), Some(FIRST));
       super::HEADER_DRAWN.take();
    }
 
    #[test]
    fn a_press_finds_the_header_icon_painted_under_it() {
       let mut icons = HeaderIcons::default();
-      let first = icons.fill(1, 7);
-      let second = icons.fill(2, 7);
-      let neighbor = icons.fill(1, 8);
+      let first = icons.fill(1, FIRST);
+      let second = icons.fill(2, FIRST);
+      let neighbor = icons.fill(1, NEXT);
       icons.painted(neighbor, [34.0, 10.0, 16.0, 16.0]);
-      assert_eq!(icons.at(1, (36.0, 15.0)), Some(8));
+      assert_eq!(icons.at(1, (36.0, 15.0)), Some(NEXT));
       assert_eq!(icons.at(1, (15.0, 15.0)), None, "nothing is painted yet");
       icons.painted(first, [10.0, 10.0, 16.0, 16.0]);
       icons.painted(second, [10.0, 50.0, 16.0, 16.0]);
       icons.painted([first[0], 0.5, 0.5, 1.0], [0.0, 0.0, 900.0, 900.0]);
-      assert_eq!(icons.at(1, (15.0, 15.0)), Some(7));
+      assert_eq!(icons.at(1, (15.0, 15.0)), Some(FIRST));
       assert_eq!(icons.at(1, (30.0, 15.0)), None, "beside the icon");
       assert_eq!(icons.at(2, (15.0, 15.0)), None, "another message's icon");
-      assert_eq!(icons.fill(1, 7), first, "a header drawn again keeps its slot");
+      assert_eq!(
+         icons.fill(1, FIRST),
+         first,
+         "a header drawn again keeps its slot"
+      );
       icons.redrawn(1);
-      assert_eq!(icons.at(1, (15.0, 15.0)), None, "drawn anew without the icon");
-      assert_eq!(icons.at(2, (15.0, 55.0)), Some(7), "the other header stands");
+      assert_eq!(
+         icons.at(1, (15.0, 15.0)),
+         None,
+         "drawn anew without the icon"
+      );
+      assert_eq!(
+         icons.at(2, (15.0, 55.0)),
+         Some(FIRST),
+         "the other header stands"
+      );
       icons.painted(first, [10.0, 10.0, 16.0, 16.0]);
-      assert_eq!(icons.at(1, (15.0, 15.0)), Some(7), "and with it again");
+      assert_eq!(icons.at(1, (15.0, 15.0)), Some(FIRST), "and with it again");
 
       for message in 0..HEADER_ICONS as u64 {
-         icons.fill(100 + message, 7);
+         icons.fill(100 + message, FIRST);
       }
       assert_eq!(icons.at(1, (15.0, 15.0)), None, "its slot went to another");
    }

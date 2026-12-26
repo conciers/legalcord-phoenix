@@ -1,7 +1,7 @@
 # Legalcord for Discord Phoenix
 
 Illegalcord's plugins for Discord Phoenix, Discord's native Rust client, and with them Equicord's
-and Vencord's. 185 plugins, each with its own card, switch and settings, the settings tabs
+and Vencord's. 221 plugins, each with its own card, switch and settings, the settings tabs
 Illegalcord has, and a window that installs it all.
 
 Illegalcord carries 456 plugins, and not all can exist on Phoenix. [PLUGINS.md](PLUGINS.md) says
@@ -9,8 +9,8 @@ what became of each.
 
 Phoenix has no JavaScript for those mods to hook into, so everything is rewritten in Rust.
 Legalcord is a changed build of [Sunbird](https://github.com/sunbird-tools/sunbird), a mod loader
-for Phoenix, and the plugins are WebAssembly that it runs. Sunbird's launcher does the injecting,
-so it has to be installed. Discord's own files and Sunbird's stay as they are.
+for Phoenix, and the plugins are WebAssembly that it runs. It has a launcher of its own, so Sunbird
+doesn't have to be installed. Discord's own files stay as they are.
 
 Client mods break Discord's Terms of Service, so an account that uses one can be banned. This is an
 unofficial project, not made or supported by Discord, Sunbird, Illegalcord, Equicord or Vencord.
@@ -28,22 +28,26 @@ With an AI, open this folder and say: *"Read AGENTS.md, then port the next plugi
 
 ## Use
 
-Install Sunbird and start Discord with it once. Then download `Legalcord.Installer.exe` from the
-[latest release](https://github.com/conciers/legalcord-phoenix/releases/latest) and open it:
+Download `Legalcord.Installer.exe` from the
+[latest release](https://github.com/conciers/legalcord-phoenix/releases/latest) and open it. It finds
+Discord Phoenix by itself:
 
 | Button             | What it does                                                         |
 | ------------------ | -------------------------------------------------------------------- |
 | Install            | Puts in Legalcord and every plugin that is missing or older          |
 | Reinstall / Repair | Writes everything again                                              |
-| Uninstall          | Takes it all out. Sunbird and other plugins stay                     |
+| Uninstall          | Takes it all out and points the shortcuts back                       |
 | Start Discord      | Starts Discord with Legalcord, asking first when it has to close it  |
 
-Later, start Discord from any of its shortcuts. The installer points Sunbird's own shortcuts, its taskbar
-pin and its start with Windows at Legalcord too, and removing Legalcord points them back. Changing
-"start with Windows" in Discord's settings sets that one back to Sunbird; press Install again after it.
+Later, start Discord as always. The installer points Discord's shortcuts, its taskbar pin, its start
+with Windows and its links at Legalcord, and removing Legalcord points them back. If Sunbird is
+installed, Legalcord takes its place and leaves its files alone.
+
+Legalcord is made for one version of Discord at a time, now 2.0.101989. When Discord updates, wait for
+a new release if something looks wrong.
 
 Every plugin starts switched off. In Discord, open Settings and turn on what you want in Plugins,
-under Legalcord Settings. A plugin that is off isn't loaded at all. The installer also carries 58 of
+under Legalcord Settings. A plugin that is off isn't loaded at all. The installer also carries 60 of
 Sunbird's own plugins, off as well.
 
 ## Settings tabs
@@ -96,6 +100,13 @@ you pick them.
 - Scheduled messages go out only while Discord runs. One it missed by a while isn't sent late.
 - CustomRPC, RPCEditor and IgnoreActivities take effect when Discord next sends your activity.
 - A message that MessageBurst joins or SplitLargeMessages splits is no longer a reply.
+- CleanChannelName, NoPushToTalk and the others that change servers or channels do it before Discord
+  saves them. Turn on "Show everything as it really is" and open your servers once before you turn
+  one of them off.
+- A server that HideServers hides comes back when Discord starts again after you show it.
+- DiscordLock keeps people at your computer from reading along. It doesn't protect Discord's files.
+- PartyMode, DiscordLock, SoundPad, MicLoopbackTester, Equissant, SecretRingToneEnabler and
+  PictureInPicture were tested only without a real Discord.
 - Securecord sends nothing when it can't lock a message, and puts the text back in the message box.
   Its password sits in Sunbird's settings on this computer.
 - ServerCloner copies roles, channels and permissions. Members, messages, emojis and bots stay.

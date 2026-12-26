@@ -111,6 +111,10 @@ pub(in super::super) fn render_tab(
    root = b.push_div(root, general::developer_card(b));
    root = section(b, root, "Startup", "");
    root = b.push_div(root, general::startup_card(b));
+   root = b.push_div(root, general::appearance_card(b));
+   if let Some(card) = general::chat_card(b) {
+      root = b.push_div(root, card);
+   }
 
    let mut about = b.card(6.0, 16.0, 10.0, 0.24);
    about = b.push_div(

@@ -224,6 +224,15 @@ fn settings(status: &str) -> Vec<u8> {
     [part(11, &status), part(14, &part(1, &folder))].concat()
 }
 
+/// Favorite emojis, and the general channel used seven times.
+fn habits() -> Vec<u8> {
+    fn part(number: u8, bytes: &[u8]) -> Vec<u8> {
+        [&[number << 3 | 2, bytes.len() as u8], bytes].concat()
+    }
+    let used = [vec![9], CHANNEL.to_le_bytes().to_vec(), part(2, &[8, 7])].concat();
+    [part(5, &[part(1, b"wave"), part(1, b"31")].concat()), part(12, &part(1, &used))].concat()
+}
+
 fn base64(bytes: &[u8]) -> String {
     const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     bytes.chunks(3).flat_map(|chunk| {
@@ -238,6 +247,7 @@ fn discord(path: &str) -> (u16, Json) {
     let channel = |id: u64, name: &str, kind: u8, parent: Option<u64>| json!({"id": id.to_string(), "name": name, "type": kind, "parent_id": parent.map(|id| id.to_string()), "topic": null, "permission_overwrites": [{"id": "1", "type": 0, "allow": "0", "deny": "1024"}]});
     match path {
         _ if path == format!("/users/{CAT}/profile") => (200, json!({"user": person(CAT, "Cat"), "mutual_friends": [person(ANN, "Ann")]})),
+        _ if path == "/users/@me/channels" => (200, json!([{"id": DM.to_string(), "type": 1, "last_message_id": "9", "recipients": [person(ANN, "Ann")]}])),
         _ if path == "/users/@me/relationships" && query.is_empty() => (200, json!([{"id": ANN.to_string(), "type": 1, "user": person(ANN, "Ann")}])),
         _ if path == format!("/users/{ANN}") => (200, person(ANN, "Ann")),
         _ if path == format!("/users/{BOB}/profile") => (200, json!({"user": person(BOB, "Bob"), "user_profile": null})),
@@ -269,6 +279,7 @@ fn discord(path: &str) -> (u16, Json) {
         _ if path.ends_with("/emojis") => (200, json!([{"id": "31", "name": "cat", "animated": false}, {"id": "32", "name": "dance", "animated": true}])),
         _ if path.ends_with("/stickers") => (200, json!([{"id": "41", "name": "Hi / there", "format_type": 1}])),
         _ if path.ends_with("/channels") => (200, json!([channel(50, "Talk", 4, None), channel(51, "general", 0, Some(50)), channel(52, "voice", 2, Some(50)), channel(53, "other", 0, None), json!({"id": "54", "name": "secret", "type": 5, "topic": "plans", "position": 9, "last_message_id": born(NOW - 7_200_000).to_string(), "permission_overwrites": [{"id": GUILD.to_string(), "type": 0, "allow": "0", "deny": "1024"}, {"id": "9001", "type": 0, "allow": "1024", "deny": "0"}, {"id": BOB.to_string(), "type": 1, "allow": "1024", "deny": "0"}]})])),
+        _ if path == "/users/@me/settings-proto/2" => (200, json!({"settings": base64(&habits())})),
         _ if path == format!("/guilds/{GUILD}") => (200, json!({"id": GUILD.to_string(), "name": "Rustaceans", "description": "Crabs", "owner_id": ANN.to_string(), "features": ["COMMUNITY"], "approximate_member_count": 1200,
             "approximate_presence_count": 300, "premium_subscription_count": 3, "premium_tier": 1, "roles": [{"id": GUILD.to_string(), "permissions": "1024"}, {"id": "9003", "permissions": "8192"}], "emojis": [1], "stickers": [], "icon": "abc", "banner": null, "splash": null})),
         _ => (404, json!({})),
@@ -280,6 +291,9 @@ fn site(host: &Host, url: &str) -> (u16, Vec<u8>) {
         _ if url.contains("litterbox.catbox.moe") => (200, b"https://files.example/x.txt\n".to_vec()),
         "https://zip.example/api/upload" => (200, json!({"files": [{"url": "https://zip.example/u/x.txt"}]}).to_string().into_bytes()),
         "http://127.0.0.1:8080/inference" => (200, json!({"text": " hello there"}).to_string().into_bytes()),
+        "https://usrbg.is-hardly.online/users" => (200, json!({"endpoint": "https://pic.example", "bucket": "usrbg", "prefix": "v2/", "users": {ANN.to_string(): "e1"}}).to_string().into_bytes()),
+        _ if url.starts_with("https://st.ayaka.one/img/") => (200, host.picture.clone()),
+        _ if url.ends_with("MochiyPopOne-Regular.ttf") => (200, std::fs::read("C:/Windows/Fonts/arial.ttf").unwrap_or_default()),
         _ if url.contains("scam-links") => (200, b"evil-nitro.example\nbad.example.org\n".to_vec()),
         "https://themes.equicord.org/api/themes" => {
             let theme = |id: u32, name: &str, kind: &str, css: &str| json!({"id": id, "name": name, "type": kind, "author": {"discord_name": "maker"}, "content": base64(css.as_bytes())});
@@ -706,6 +720,7 @@ fn entity(cx: &mut Cx, method: &str, args: &[Val]) -> Result<Val> {
         "[method]embed.video" => part(cx, &own, "video", "media")?,
         "[method]media.url" => word("url"),
         "[method]media.proxy-url" => word("proxy_url"),
+        "[method]message.snapshots" => parts(cx, &(own.0, under(&own.1, "message_snapshots")), "message")?,
         "[method]message.attachments" => parts(cx, &(own.0, under(&own.1, "attachments")), "attachment")?,
         "[method]body.uploads" => parts(cx, &(own.0, under(&own.1, "files")), "attachment")?,
         "[method]body.messages" => parts(cx, &own, "message")?,
@@ -804,6 +819,25 @@ fn ui(cx: &mut Cx, func: &str, args: &[Val]) -> Result<Option<Val>> {
         "mount" => {
             rep(cx, &args[1])?;
             ok(Some(hook(cx, "mounted", format!("slot {}", string(&args[0])))?.0))
+        }
+        "open-floating-panel" => {
+            rep(cx, &args[2])?;
+            let name = string(&args[0]);
+            cx.data_mut().pages.push(name.clone());
+            ok(Some(hook(cx, "mounted", format!("panel {name}"))?.0))
+        }
+        "[method]node.update" => {
+            let at = rep(cx, &args[0])?;
+            let Val::Variant(_, Some(inner)) = &args[1] else { bail!("component") };
+            if let Val::Record(fields) = inner.as_ref() && let Some((_, words)) = fields.iter().find(|(name, _)| name == "value" || name == "label") {
+                let words = string(words);
+                cx.data_mut().nodes.entry(at).and_modify(|node| node.1 = words);
+            }
+            ok(None)
+        }
+        "[method]node.set-input" | "[method]node.remove" => {
+            rep(cx, &args[0])?;
+            return Ok(None);
         }
         "add-user-panel" => {
             let shown = format!("{:?}", args[0]);
@@ -1244,8 +1278,9 @@ async fn main() -> Result<()> {
     let engine = Engine::new(&config)?;
     let host = Host { picture: include_bytes!("../../picture.png").to_vec(), channel: CHANNEL, status: "online".to_owned(), ..Host::default() };
     let mut run = Run::new(engine, path.into(), host);
-    // ONLY=apps skips straight to the last part.
-    if std::env::var_os("ONLY").is_none() {
+    // ONLY=apps skips to the last two parts, ONLY=last to the last.
+    let only = std::env::var("ONLY").unwrap_or_default();
+    if only.is_empty() {
         each(&mut run).await?;
         sending(&mut run).await?;
         arriving(&mut run).await?;
@@ -1258,7 +1293,10 @@ async fn main() -> Result<()> {
         native(&mut run).await?;
         calls(&mut run).await?;
     }
-    apps(&mut run).await?;
+    if only != "last" {
+        apps(&mut run).await?;
+    }
+    last(&mut run).await?;
     let missing: Vec<String> = run.names.iter().filter(|name| !run.seen.contains(*name)).cloned().collect();
     println!("plugins without a check of their own: {missing:?}");
     if let Some(out) = out {

@@ -29,13 +29,20 @@ pub const NEXT: u32 = 40_010;
 
 /// Asks the runtime for `name`. Sunbird's own runtime knows none of these.
 fn take(name: &str) -> Option<Held> {
-    match tweaks::take(&format!("legalcord:{name}")) {
+    // The one switch here that Sunbird has itself.
+    let name = if name == "unlock-stream-quality" { name.to_owned() } else { format!("legalcord:{name}") };
+    match tweaks::take(&name) {
         Ok(held) => Some(held),
         Err(why) => {
             state::warn(&format!("{} needs Discord started with Legalcord: {why:?}", ONLY.key()));
             None
         }
     }
+}
+
+/// Presses one of the keyboard's music keys: `previous`, `play` or `next`.
+pub fn media(key: &str) {
+    drop(take(&format!("media:{key}")));
 }
 
 /// Whole numbers of an option, within what makes sense.
@@ -53,11 +60,18 @@ pub fn hold() {
         F::Snowfall => format!("snow:{}", whole("flakes", 200.0)),
         F::CursorBuddy => format!("buddy:{}", text(ONLY, "buddy")),
         F::ClientIcon => format!("icon:{}", text(ONLY, "file").trim().trim_matches('"')),
+        F::PartyMode => format!("party:{}", text(ONLY, "intensity")),
+        F::Equissant => format!("clicks:{}", whole("amount", 10_000.0)),
+        F::LimitlessScreenshare => "unlock-stream-quality".to_owned(),
+        F::SecretRingToneEnabler => "ringtone".to_owned(),
+        F::MicLoopbackTester => format!("microphone:{}:", whole("volume", 100.0)),
+        F::SoundPad => format!("microphone:{}:{}", whole("microphone", 100.0), text(ONLY, "device").trim()),
+        F::DiscordLock => format!("lock:{}:{}\n{}", whole("minutes", 1440.0), text(ONLY, "password"), text(ONLY, "hint").trim()),
         _ => return,
     };
     // The old one goes first, so that its end doesn't undo the new one.
     drop(with(|state| state.held.take()));
-    if ONLY as u32 == F::Title as u32 && text(ONLY, "title").trim().is_empty() || ONLY as u32 == F::ClientIcon as u32 && text(ONLY, "file").trim().is_empty() {
+    if ONLY as u32 == F::Title as u32 && text(ONLY, "title").trim().is_empty() || ONLY as u32 == F::ClientIcon as u32 && text(ONLY, "file").trim().is_empty() || ONLY as u32 == F::DiscordLock as u32 && text(ONLY, "password").is_empty() || ONLY as u32 == F::SoundPad as u32 && (text(ONLY, "device").trim().is_empty() || whole("microphone", 100.0) == 0) {
         return;
     }
     let held = take(&name);
@@ -65,6 +79,54 @@ pub fn hold() {
         ui::toast(&format!("{} works once Discord is started with Legalcord", ONLY.key()));
     }
     with(|state| state.held = held.map(|held| Box::new(held) as _));
+}
+
+/// Plays a sound file, into the call through the chosen device and to you.
+pub fn play_file(path: &str) -> Done {
+    let device = text(ONLY, "device");
+    let device = device.trim();
+    if device.is_empty() {
+        return Err("Choose the virtual cable's name in SoundPad's settings first".to_owned());
+    }
+    if take(&format!("sound-file:{}:{device}|{path}", whole("volume", 100.0))).is_none() {
+        return Err("It can't be played. It has to be a WAV file on this computer, and the device has to be there".to_owned());
+    }
+    if flag(ONLY, "monitor") {
+        take(&format!("sound-file:{}:|{path}", whole("volume", 100.0)));
+    }
+    Ok(())
+}
+
+pub fn quiet() {
+    take("quiet");
+}
+
+pub fn lock_now() {
+    if text(ONLY, "password").is_empty() {
+        ui::toast("Set a password in DiscordLock's settings first");
+    } else {
+        take("lock-now");
+    }
+}
+
+/// Locks when a listed server, channel or person's chat opens, once each until Discord restarts.
+#[cfg(plugin = "DiscordLock")]
+pub async fn guard() {
+    let place = ui::current_place();
+    let mut opened = Vec::new();
+    if let Some(guild) = place.guild {
+        opened.push(("guilds", guild));
+    }
+    if let Some(channel) = place.channel {
+        opened.push(("channels", channel));
+        if place.guild.is_none() && let Some(user) = state::partner(channel).await {
+            opened.push(("users", user));
+        }
+    }
+    let new = opened.into_iter().any(|(option, id)| state::ids(ONLY, option).contains(&id) && with(|state| state.shaped.insert(id)));
+    if new {
+        lock_now();
+    }
 }
 
 /// Sounds for a message that isn't yours, in the channel you have open.

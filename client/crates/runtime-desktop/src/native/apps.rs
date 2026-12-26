@@ -25,9 +25,10 @@ pub fn media(link: &str) -> Option<String> {
    (plain && MEDIA.contains(&host)).then(|| link.to_owned())
 }
 
-/// Plays `link` in mpv, and says whether it is installed.
-pub fn mpv(link: &str) -> bool {
+/// Plays `link` in mpv, in a small window on top of all others if `small`, and says whether it is installed.
+pub fn mpv(link: &str, small: bool) -> bool {
    std::process::Command::new("mpv")
+      .args(small.then_some(["--ontop", "--no-border", "--autofit=30%", "--geometry=98%:95%"]).into_iter().flatten())
       .args([
          "--force-window=immediate",
          "--loop-file=inf",

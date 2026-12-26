@@ -1,6 +1,6 @@
 #!/bin/bash
 # test-plugins.sh: runs every plugin in dist/plugins against a made-up Discord. Never touches the real one.
-# ONLY=apps runs just the last part (the newest plugins), which is much quicker while you work on one.
+# ONLY=last runs just the newest plugins and ONLY=apps the two newest parts, which is much quicker while you work on one.
 source "$(dirname "$0")/env.sh"
 cd "$ROOT" || exit 1
 export CARGO_TARGET_DIR="$BUILD/harness"
